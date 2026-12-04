@@ -13,7 +13,8 @@ from __future__ import annotations
 import hashlib
 import os
 import re
-from dataclasses import dataclass
+import threading
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pymupdf as fitz
@@ -124,7 +125,12 @@ def document_title(pdf: pikepdf.Pdf) -> str:
     return title or str(pdf.docinfo.get("/Title") or "")
 
 
-def collect(fixed: Path, original: Path) -> list[Entry]:
+def collect(fixed: Path, original: Path, progress=None, boxes: dict | None = None) -> list[Entry]:
+    """
+    The texts to review. progress(done, total) is told after each picture and formula (1.1.7: the
+    review page shows how far it is); boxes, if given, gets where each picture is, so the page can
+    show the pictures without reading the file again.
+    """
     with pikepdf.open(original) as source:
         existing = _strings_in(source)
     entries: list[Entry] = []
@@ -133,19 +139,24 @@ def collect(fixed: Path, original: Path) -> list[Entry]:
         entries.append(Entry("lang", "document", str(pdf.Root.get("/Lang") or "")))
         page_numbers = {page.obj.objgen: number for number, page in enumerate(pdf.pages, start=1)}
         layout = Texts(pdf)
-        for element, parent, index in _elements(pdf):
-            role = _role(pdf, element)
-            if role not in ("Figure", "Formula"):
-                continue
+        items = [(element, parent, index, role) for element, parent, index in _elements(pdf)
+                 for role in (_role(pdf, element),) if role in ("Figure", "Formula")]
+        if progress:
+            progress(0, len(items))
+        for done, (element, parent, index, role) in enumerate(items, start=1):
             alt = element.get("/Alt")
             text = str(alt).strip() if isinstance(alt, pikepdf.String) else ""
-            if text in existing and text:
-                continue
-            page = element.get("/Pg")
-            box = layout.box(element)
-            entries.append(Entry(_key(element, "Alt"), "pictures" if role == "Figure" else "formulas", text,
-                                 page=box.page + 1 if box else page_numbers.get(page.objgen) if isinstance(page, Dictionary) else None,
-                                 context=_nearby_text(pdf, layout, parent, index), has_picture=box is not None))
+            if not (text in existing and text):
+                page = element.get("/Pg")
+                box = layout.box(element)
+                key = _key(element, "Alt")
+                if box is not None and boxes is not None:
+                    boxes[key] = box
+                entries.append(Entry(key, "pictures" if role == "Figure" else "formulas", text,
+                                     page=box.page + 1 if box else page_numbers.get(page.objgen) if isinstance(page, Dictionary) else None,
+                                     context=_nearby_text(pdf, layout, parent, index), has_picture=box is not None))
+            if progress:
+                progress(done, len(items))
         with fitz.open(fixed) as document:
             for number, page in enumerate(pdf.pages, start=1):
                 for annotation in page.obj.get("/Annots") or []:
@@ -213,12 +224,16 @@ def picture(fixed: Path, key: str) -> bytes | None:
     if box is None:
         return None
     with fitz.open(fixed) as document:
-        page = document[box.page]
-        clip = fitz.Rect(box.x0, box.top, box.x1, box.bottom) & page.rect
-        if clip.is_empty:
-            return None
-        zoom = min(2.0, 500 / max(clip.width, clip.height, 1))
-        return page.get_pixmap(clip=clip, matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+        return _render_box(document, box)
+
+
+def _render_box(document, box) -> bytes | None:
+    page = document[box.page]
+    clip = fitz.Rect(box.x0, box.top, box.x1, box.bottom) & page.rect
+    if clip.is_empty:
+        return None
+    zoom = min(2.0, 500 / max(clip.width, clip.height, 1))
+    return page.get_pixmap(clip=clip, matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
 
 
 class EditError(ValueError):
@@ -313,11 +328,15 @@ def _hidden_draws(pdf: pikepdf.Pdf, page: pikepdf.Page):
                 yield index, xobject, (min(xs), min(ys), max(xs), max(ys))
 
 
-def hidden_pictures(fixed: Path) -> list[HiddenPicture]:
-    """Pictures the file shows only as decoration (one entry per picture, with the pages it is on)."""
+def hidden_pictures(fixed: Path, progress=None) -> list[HiddenPicture]:
+    """Pictures the file shows only as decoration (one entry per picture, with the pages it is on).
+    progress(done, total) is told after each page."""
     found: dict[str, HiddenPicture] = {}
     with pikepdf.open(fixed) as pdf:
+        count = len(pdf.pages)
         for page_index, page in enumerate(pdf.pages):
+            if progress:
+                progress(page_index, count)
             try:
                 draws = list(_hidden_draws(pdf, page))
             except Exception:
@@ -332,15 +351,18 @@ def hidden_pictures(fixed: Path) -> list[HiddenPicture]:
     return list(found.values())
 
 
-def hidden_text(fixed: Path, limit: int = 12) -> list[tuple[str, int]]:
+def hidden_text(fixed: Path, limit: int = 12, progress=None) -> list[tuple[str, int]]:
     """Lines of text shown only as decoration (page headers, footers, page numbers), with how many
-    pages each is on (numbers are ignored when counting, so "Page 1" and "Page 2" count together)."""
+    pages each is on (numbers are ignored when counting, so "Page 1" and "Page 2" count together).
+    progress(done, total) is told after each page."""
     import pdfplumber
 
     lines: dict[str, tuple[str, set]] = {}
     try:
         with pdfplumber.open(fixed) as document:
-            for page in document.pages:
+            for page_index, page in enumerate(document.pages):
+                if progress:
+                    progress(page_index, len(document.pages))
                 rows: dict[int, list] = {}
                 for char in page.chars:
                     if char.get("tag") == "Artifact":
@@ -367,15 +389,150 @@ def hidden_text(fixed: Path, limit: int = 12) -> list[tuple[str, int]]:
 def hidden_picture_png(fixed: Path, key: str) -> bytes | None:
     for entry in hidden_pictures(fixed):
         if entry.key == key:
-            page_index, (x0, y0, x1, y1) = entry.first
             with fitz.open(fixed) as document:
-                page = document[page_index]
-                clip = (fitz.Rect(x0, y0, x1, y1) * page.transformation_matrix) & page.rect
-                if clip.is_empty:
-                    return None
-                zoom = min(2.0, 500 / max(clip.width, clip.height, 1))
-                return page.get_pixmap(clip=clip, matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+                return _render_hidden(document, entry)
     return None
+
+
+def _render_hidden(document, entry: HiddenPicture) -> bytes | None:
+    page_index, (x0, y0, x1, y1) = entry.first
+    page = document[page_index]
+    clip = (fitz.Rect(x0, y0, x1, y1) * page.transformation_matrix) & page.rect
+    if clip.is_empty:
+        return None
+    zoom = min(2.0, 500 / max(clip.width, clip.height, 1))
+    return page.get_pixmap(clip=clip, matrix=fitz.Matrix(zoom, zoom)).tobytes("png")
+
+
+# ---------------------------------------------------------------- the whole review page at once (1.1.7)
+
+@dataclass
+class ReviewData:
+    """
+    Everything the review page shows for one version of the fixed file, read once. The pictures are
+    cut from an in-memory copy of that version, so showing a picture does not read the file again
+    (before 1.1.7 every picture read the whole file, which took seconds for long files).
+    """
+    version: str
+    entries: list[Entry]
+    hidden: list[HiddenPicture]
+    lines: list[tuple[str, int]]
+    boxes: dict
+    data: bytes = field(repr=False, default=b"")
+    pages_signature: str = ""            # what the pages show (see _pages_signature)
+    lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+    _document: object = field(default=None, repr=False)
+
+    def _open(self):
+        if self._document is None:
+            self._document = fitz.open(stream=self.data, filetype="pdf")
+        return self._document
+
+    def picture(self, key: str) -> bytes | None:
+        """The picture of a picture or formula on the page, or None if this version has no such picture."""
+        box = self.boxes.get(key)
+        if box is None:
+            return None
+        with self.lock:                       # one document is never used by two requests at once
+            return _render_box(self._open(), box)
+
+    def hidden_picture(self, key: str) -> bytes | None:
+        entry = next((entry for entry in self.hidden if entry.key == key), None)
+        if entry is None:
+            return None
+        with self.lock:
+            return _render_hidden(self._open(), entry)
+
+    def close(self) -> None:
+        with self.lock:
+            if self._document is not None:
+                self._document.close()
+                self._document = None
+
+
+def _feed(obj, digest, seen: dict) -> None:
+    """Add an object to a signature by what it contains, not by its object number (saving renumbers objects)."""
+    if isinstance(obj, (Dictionary, Array, pikepdf.Stream)) and obj.is_indirect:
+        if obj.objgen in seen:                                # shared (a font on many pages) or a loop
+            digest.update(b"@%d" % seen[obj.objgen])
+            return
+        seen[obj.objgen] = len(seen)
+    if isinstance(obj, pikepdf.Stream):
+        raw = obj.read_raw_bytes()
+        digest.update(b"S%d:" % len(raw))
+        digest.update(raw)
+        obj = obj.stream_dict
+    if isinstance(obj, Dictionary):
+        digest.update(b"{")
+        for key in sorted(obj.keys()):
+            if key in ("/Parent", "/P"):                      # links up the page or tag tree, not what is shown
+                continue
+            digest.update(key.encode("utf-8", "surrogateescape") + b"=")   # names can hold any bytes
+            _feed(obj[key], digest, seen)
+        digest.update(b"}")
+    elif isinstance(obj, Array):
+        digest.update(b"[")
+        for item in obj:
+            _feed(item, digest, seen)
+        digest.update(b"]")
+    elif isinstance(obj, pikepdf.Object):                     # names and strings, also with binary content
+        digest.update(obj.unparse() + b";")
+    else:                                                     # numbers, true/false, null
+        digest.update(repr(obj).encode() + b";")
+
+
+def _pages_signature(pdf: pikepdf.Pdf) -> str:
+    """
+    Changes whenever what a page shows can change: the content of every page and its resources (fonts,
+    pictures). Saving texts on the review page (descriptions, title, language) leaves it as it is; showing
+    a hidden picture changes it. Returns "" if a page cannot be read (then nothing is reused).
+    """
+    digest, seen = hashlib.sha1(), {}
+    try:
+        for page in pdf.pages:
+            _feed(page.obj.get("/Contents"), digest, seen)
+            _feed(page.obj.get("/Resources"), digest, seen)
+            digest.update(b"|")
+    except Exception:
+        return ""
+    return digest.hexdigest()
+
+
+TEXT_STEPS = 4            # reading a page's text takes about four times as long as one picture description
+
+
+def prepare(fixed: Path, original: Path, progress=None, previous: ReviewData | None = None) -> ReviewData:
+    """
+    Read everything the review page shows. progress(done, total) counts steps: one per picture or
+    formula, one per page for pictures hidden as decoration, and TEXT_STEPS per page for text hidden
+    as decoration, so the percentage moves about evenly. The total is known after the first call.
+    previous: the data of the version before a save; when the pages show the same as then (only
+    texts were changed), the hidden text is taken from it instead of reading every page again.
+    """
+    data = fixed.read_bytes()
+    with pikepdf.open(fixed) as pdf:
+        pages = len(pdf.pages)
+        signature = _pages_signature(pdf)
+    reuse = bool(signature) and previous is not None and previous.pages_signature == signature
+    text_steps = 0 if reuse else TEXT_STEPS * pages
+    report = progress or (lambda done, total: None)
+    items = [0]
+
+    def on_items(done: int, total: int) -> None:
+        items[0] = total
+        report(done, total + pages + text_steps)
+
+    boxes: dict = {}
+    entries = collect(fixed, original, progress=on_items, boxes=boxes)
+    first = items[0]
+    total = first + pages + text_steps
+    hidden = hidden_pictures(fixed, progress=lambda done, count: report(first + done, total))
+    if reuse:
+        lines = previous.lines
+    else:
+        lines = hidden_text(fixed, progress=lambda done, count: report(first + pages + TEXT_STEPS * done, total))
+    report(total, total)
+    return ReviewData(hashlib.sha1(data).hexdigest()[:12], entries, hidden, lines, boxes, data, signature)
 
 
 def _parent_tree_array(root, key: int):

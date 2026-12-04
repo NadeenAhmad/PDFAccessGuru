@@ -10,7 +10,8 @@ from pdfaccessguru.webapp.pages import CSS, LOGO
 
 TEXT_PAIRS = [("ink", "card"), ("ink", "paper"), ("muted", "card"), ("muted", "paper"), ("navy", "card"),
               ("navy", "paper"), ("link", "card"), ("link", "paper"), ("on-teal", "teal"), ("ok-ink", "ok-bg"),
-              ("warn-ink", "warn-bg"), ("error", "card"), ("ink", "ok-bg")]
+              ("warn-ink", "warn-bg"), ("error", "card"), ("ink", "ok-bg"),
+              ("link", "ok-bg"), ("muted", "ok-bg")]            # 1.1.7: the review link and its note on the result page
 UI_PAIRS = [("line", "card"), ("line", "paper"), ("focus", "card"), ("focus", "paper"), ("teal", "card"),
             ("teal", "paper"), ("logo-ink", "card"), ("logo-teal", "card")]
 

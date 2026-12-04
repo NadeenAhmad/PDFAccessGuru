@@ -75,19 +75,20 @@ The videos have captions and no sound. Download and watch:
 
 You need about 5 minutes and an internet connection. You do not need admin rights or Python.
 
-**Windows:** open "Windows PowerShell" from the Start menu, paste this line and press Enter:
+**Windows:** open "Command Prompt" or "Windows PowerShell" from the Start menu (the normal way, not with "Run as administrator"). Copy only this one line (not the file it points to), paste it and press Enter. The same line works in both:
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/NadeenAhmad/PDFAccessGuru/main/code/PDFAccessGuru/installers/install.ps1 | iex"
 ```
 
-**Mac or Linux:** open "Terminal", paste this line and press Enter:
+**Mac or Linux:** open "Terminal". Copy only this one line, paste it and press Enter:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/NadeenAhmad/PDFAccessGuru/main/code/PDFAccessGuru/installers/install.sh | sh
 ```
 
-When it says "Done", open **PDFAccessGuru** from the Start menu (Windows), the Applications folder in your home folder (Mac), or your app menu (Linux).
+When it says "PDFAccessGuru … is installed", open **PDFAccessGuru** from the desktop or the Start menu (Windows), the Applications folder in your home folder (Mac), or your app menu (Linux).
+If Windows does not find it yet (its search can take a few minutes), paste the line the installer shows at the end.
 The first time, it asks you to download two free helper programs and a few free fonts (about 77 MB). This happens only once.
 
 ## Use

@@ -15,7 +15,9 @@ SECRET = "sk-" + "proj-" + "NOT-A-REAL-KEY-0123456789"   # built in pieces, so k
 
 
 def _start_page(app, monkeypatch, model="", openai_key="", language="en"):  # noqa: F811
+    monkeypatch.setattr(app, "tools_missing", lambda: False)        # 1.1.7: missing helpers add a first step
     monkeypatch.setattr("pdfaccessguru.LLM.client._ollama_models", lambda url: [model] if model else [])
+    monkeypatch.setattr("pdfaccessguru.LLM.client.model_reads_pictures", lambda name: None)
     monkeypatch.setattr("pdfaccessguru.LLM.client.load_environment_variables", lambda: None)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     if openai_key:
@@ -35,7 +37,10 @@ def test_without_ollama_and_key_simple_rules_are_chosen_and_the_others_say_what_
     assert "disabled" in _radio(page, "ollama")
     cloud = _radio(page, "cloud")                     # can be chosen, so its key field opens; never preselected
     assert "disabled" not in cloud and "checked" not in cloud
-    assert "Not installed or not running" in page and "No API key set up yet" in page
+    assert "Not installed. To use it, install Ollama from" in page and "No API key set up yet" in page
+    hint = re.search(r'<p class="help" id="ai-ollama-help">.*?</p>', page, re.S).group(0)
+    assert '<a href="https://ollama.com" target="_blank" rel="noopener noreferrer">ollama.com (opens in a new tab)</a>' in hint
+    assert "gemma" not in hint.lower() and "pull" not in hint             # 1.1.7: no model is named when none is there
     import os
     from pathlib import Path
     if os.name != "nt":

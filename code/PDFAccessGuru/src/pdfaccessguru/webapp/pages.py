@@ -15,6 +15,7 @@ from pathlib import Path
 
 TEXT = {
     "en": {
+        "lang_code": "en",
         "title": "PDFAccessGuru",
         "skip": "Skip to the main content",
         "tour_link": "Guided tour",
@@ -79,8 +80,10 @@ TEXT = {
         "download_pdf_short": "The accessible PDF",
         "report_pdf_note": "The report as an accessible PDF",
         "report_md_note": "The report as plain text, for editing or sharing",
-        "check_note": "Picture descriptions, link texts, title, language, and what was hidden as decoration",
-        "preview_note": "The new PDF as assistive technologies present it: in reading order, with headings and picture descriptions",
+        "check_note": "Edit picture descriptions, link texts, the title and the language, and what was hidden as "
+                      "decoration. Your changes go into the new PDF.",
+        "preview_note": "How assistive technologies read the new PDF, from start to end, to check the order and the "
+                        "headings. Nothing can be changed on this page.",
         "footer": "PDFAccessGuru {version}. Runs only on your computer. Free and open source.",
         "hero_title": "Make PDF files accessible",
         "promise_local": "Your files stay on your computer, unless you choose an online AI",
@@ -99,8 +102,11 @@ TEXT = {
         "ai_ollama": "An AI on your computer (Ollama)",
         "ai_ollama_help": "Free and private. Nothing leaves your computer.",
         "ai_ollama_found": "Found on your computer: {model}",
-        "ai_ollama_missing": "Not installed or not running. To use it, install Ollama from ollama.com, then run: "
-                             "ollama pull gemma4:e4b",
+        "ai_ollama_missing": "Not installed. To use it, install Ollama from {link}, download a model in Ollama, "
+                             "then reload this page.",
+        "opens_new_tab": "opens in a new tab",
+        "model_reads_pictures": "reads pictures",
+        "model_text_only": "text only",
         "ai_none": "No AI: simple rules",
         "ai_none_help": "Nothing leaves your computer. Fast, but the texts are less helpful.",
         "ai_cloud": "An online AI like ChatGPT",
@@ -117,9 +123,11 @@ TEXT = {
         "key_save": "Save API key",
         "key_remove": "Remove API key",
         "key_invalid": "This does not look like a complete API key. Please copy the whole API key and try again.",
+        "key_saved": "API key saved.",
+        "key_removed": "API key removed.",
         "model_label": "Model",
-        "ollama_model_help": "The models installed on your computer. Larger models usually write better texts but "
-                             "take longer.",
+        "ollama_model_help": "The models installed on your computer. Only a model that reads pictures can describe "
+                             "them. Larger models usually write better texts but take longer.",
         "online_model_help": "For example openai/gpt-6-luna or google/gemma-4-26b-a4b-it (OpenRouter), or gpt-6-luna "
                              "(OpenAI).",
         "detail_group": "How detailed should picture descriptions be?",
@@ -160,6 +168,16 @@ TEXT = {
         "start": "Make the PDF accessible",
         "busy": "Another file is being worked on. Please wait until it is finished.",
         "start_needs_tools": "First download the helper programs at the top of this page.",
+        "tools_first": "First step: download the helper programs",
+        "tools_first_working": "The helper programs are being downloaded",
+        "tools_meanwhile": "This takes about a minute. Meanwhile you can already choose your file and the options "
+                           "below; you can start as soon as the download is finished.",
+        "tour_tools": ("Helper programs", "Before the first use, select “Download them now” here. It takes about a "
+                                          "minute; meanwhile you can choose your file and the options."),
+        "tour_tools_working": ("Helper programs", "The helper programs are being downloaded. Meanwhile you can "
+                                                  "choose your file and the options."),
+        "tour_start_disabled": "Click here to start. The button is grey for now: {reason} Afterwards you can "
+                               "download the new PDF, review and correct the descriptions, and see the reading order.",
         "start_waits_for_tools": "You can start as soon as the helper programs are downloaded.",
         "working_title": "Working on {name}",
         "working_help": "This can take a few minutes for long files.",
@@ -208,8 +226,18 @@ TEXT = {
         "tools_working": "Downloading the helper programs: {text}",
         "tools_failed": "The helper programs could not be downloaded: {error}",
         "tools_done": "The helper programs are ready.",
+        "tools_start_now": "You can start now.",
         "check_link": "Review and correct the tool's choices",
-        "preview_link": "Show the reading order",
+        "preview_link": "See the reading order (view only)",
+        "review_preparing_intro": "The review page is being prepared. For long files with many pictures this can take "
+                                  "a few minutes. It opens by itself when it is ready.",
+        "review_step": "Preparing the review: step {done} of {total} ({percent}%)",
+        "review_starting": "Preparing the review …",
+        "review_saving": "Saving your changes …",
+        "review_ready": "The review page is ready. Opening it now …",
+        "review_failed": "The review page could not be prepared: {error}",
+        "try_again": "Try again",
+        "opening": "Opening …",
         "check_title": "Review the tool's choices: {name}",
         "check_intro": "The tool wrote these texts and made these choices by itself. Correct anything that is wrong, then save. Your changes go "
                        "straight into the new PDF. To review a text, compare it with the text under its name "
@@ -241,8 +269,11 @@ TEXT = {
         "preview_title": "Reading order: {name}",
         "preview_intro": "This is the new PDF as screen readers and read-aloud tools present it, in this order. Decoration is left out. Check "
                          "that the order and the headings make sense. Pictures are shown by their description.",
+        "preview_to_review": "Nothing can be changed here. To correct a description, the title or the language, go to "
+                             "{link}.",
     },
     "de": {
+        "lang_code": "de",
         "title": "PDFAccessGuru",
         "skip": "Zum Hauptinhalt springen",
         "tour_link": "Rundgang",
@@ -311,8 +342,10 @@ TEXT = {
         "download_pdf_short": "Die barrierefreie PDF",
         "report_pdf_note": "Der Bericht als barrierefreie PDF",
         "report_md_note": "Der Bericht als reiner Text, zum Bearbeiten oder Weitergeben",
-        "check_note": "Bildbeschreibungen, Linktexte, Titel, Sprache und was als Dekoration ausgeblendet wurde",
-        "preview_note": "Die neue PDF so, wie assistive Technologien sie wiedergeben: in Lesereihenfolge, mit Überschriften und Bildbeschreibungen",
+        "check_note": "Bildbeschreibungen, Linktexte, Titel und Sprache bearbeiten, und was als Dekoration "
+                      "ausgeblendet wurde. Ihre Änderungen kommen in die neue PDF.",
+        "preview_note": "So lesen assistive Technologien die neue PDF vor, von Anfang bis Ende, um Reihenfolge und "
+                        "Überschriften zu prüfen. Auf dieser Seite lässt sich nichts ändern.",
         "footer": "PDFAccessGuru {version}. Läuft nur auf Ihrem Computer. Kostenlos und quelloffen.",
         "hero_title": "PDF-Dateien barrierefrei machen",
         "promise_local": "Ihre Dateien bleiben auf Ihrem Computer, außer Sie wählen eine Online-KI",
@@ -332,8 +365,11 @@ TEXT = {
         "ai_ollama": "Eine KI auf Ihrem Computer (Ollama)",
         "ai_ollama_help": "Kostenlos und privat. Nichts verlässt Ihren Computer.",
         "ai_ollama_found": "Auf Ihrem Computer gefunden: {model}",
-        "ai_ollama_missing": "Nicht installiert oder nicht gestartet. Installieren Sie dafür Ollama von ollama.com "
-                             "und geben Sie dann ein: ollama pull gemma4:e4b",
+        "ai_ollama_missing": "Nicht installiert. Installieren Sie dafür Ollama von {link}, laden Sie in Ollama ein "
+                             "Modell herunter und laden Sie diese Seite dann neu.",
+        "opens_new_tab": "öffnet in einem neuen Tab",
+        "model_reads_pictures": "liest Bilder",
+        "model_text_only": "nur Text",
         "ai_none": "Keine KI: einfache Regeln",
         "ai_none_help": "Nichts verlässt Ihren Computer. Schnell, aber die Texte sind weniger hilfreich.",
         "ai_cloud": "Eine Online-KI wie ChatGPT",
@@ -353,9 +389,11 @@ TEXT = {
         "key_remove": "API-Schlüssel entfernen",
         "key_invalid": "Das sieht nicht wie ein vollständiger API-Schlüssel aus. Bitte kopieren Sie den ganzen API-Schlüssel "
                        "und versuchen Sie es noch einmal.",
+        "key_saved": "API-Schlüssel gespeichert.",
+        "key_removed": "API-Schlüssel entfernt.",
         "model_label": "Modell",
-        "ollama_model_help": "Die auf Ihrem Computer installierten Modelle. Größere Modelle schreiben meist bessere "
-                             "Texte, brauchen aber länger.",
+        "ollama_model_help": "Die auf Ihrem Computer installierten Modelle. Nur ein Modell, das Bilder liest, kann "
+                             "sie beschreiben. Größere Modelle schreiben meist bessere Texte, brauchen aber länger.",
         "online_model_help": "Zum Beispiel openai/gpt-6-luna oder google/gemma-4-26b-a4b-it (OpenRouter) oder "
                              "gpt-6-luna (OpenAI).",
         "detail_group": "Wie ausführlich sollen Bildbeschreibungen sein?",
@@ -398,6 +436,18 @@ TEXT = {
         "start": "PDF barrierefrei machen",
         "busy": "Gerade wird eine andere Datei bearbeitet. Bitte warten Sie, bis sie fertig ist.",
         "start_needs_tools": "Laden Sie zuerst oben auf dieser Seite die Hilfsprogramme herunter.",
+        "tools_first": "Erster Schritt: die Hilfsprogramme herunterladen",
+        "tools_first_working": "Die Hilfsprogramme werden geladen",
+        "tools_meanwhile": "Das dauert etwa eine Minute. In der Zwischenzeit können Sie schon Ihre Datei und die "
+                           "Einstellungen unten wählen; starten können Sie, sobald das Herunterladen fertig ist.",
+        "tour_tools": ("Hilfsprogramme", "Wählen Sie vor der ersten Verwendung hier „Jetzt herunterladen“. Das dauert "
+                                         "etwa eine Minute; in der Zwischenzeit können Sie Ihre Datei und die "
+                                         "Einstellungen wählen."),
+        "tour_tools_working": ("Hilfsprogramme", "Die Hilfsprogramme werden geladen. In der Zwischenzeit können Sie "
+                                                 "Ihre Datei und die Einstellungen wählen."),
+        "tour_start_disabled": "Klicken Sie hier, um zu starten. Im Moment ist die Schaltfläche grau: {reason} Danach "
+                               "können Sie die neue PDF herunterladen, die Beschreibungen durchsehen und korrigieren "
+                               "und die Lesereihenfolge ansehen.",
         "start_waits_for_tools": "Sie können starten, sobald die Hilfsprogramme geladen sind.",
         "working_title": "{name} wird bearbeitet",
         "working_help": "Bei langen Dateien kann das einige Minuten dauern.",
@@ -447,8 +497,18 @@ TEXT = {
         "tools_working": "Die Hilfsprogramme werden geladen: {text}",
         "tools_failed": "Die Hilfsprogramme konnten nicht geladen werden: {error}",
         "tools_done": "Die Hilfsprogramme sind bereit.",
+        "tools_start_now": "Sie können jetzt starten.",
         "check_link": "Die Entscheidungen des Werkzeugs durchsehen und korrigieren",
-        "preview_link": "Lesereihenfolge zeigen",
+        "preview_link": "Lesereihenfolge ansehen (nur Ansicht)",
+        "review_preparing_intro": "Die Seite zum Durchsehen wird vorbereitet. Bei langen Dateien mit vielen Bildern "
+                                  "kann das einige Minuten dauern. Sie öffnet sich von selbst, sobald sie bereit ist.",
+        "review_step": "Die Durchsicht wird vorbereitet: Schritt {done} von {total} ({percent} %)",
+        "review_starting": "Die Durchsicht wird vorbereitet …",
+        "review_saving": "Ihre Änderungen werden gespeichert …",
+        "review_ready": "Die Seite zum Durchsehen ist bereit. Sie wird jetzt geöffnet …",
+        "review_failed": "Die Seite zum Durchsehen konnte nicht vorbereitet werden: {error}",
+        "try_again": "Erneut versuchen",
+        "opening": "Wird geöffnet …",
         "check_title": "Entscheidungen durchsehen: {name}",
         "check_intro": "Diese Texte und Entscheidungen stammen vom Werkzeug selbst. Korrigieren Sie, was nicht stimmt, und "
                        "speichern Sie. Ihre Änderungen kommen direkt in die neue PDF. Zum Durchsehen vergleichen Sie den "
@@ -480,6 +540,8 @@ TEXT = {
         "preview_title": "Lesereihenfolge: {name}",
         "preview_intro": "So geben Screenreader und Vorlesefunktionen die neue PDF wieder, in dieser Reihenfolge. Dekoration wird ausgelassen. "
                          "Prüfen Sie, ob Reihenfolge und Überschriften Sinn ergeben. Bilder erscheinen als ihre Beschreibung.",
+        "preview_to_review": "Hier lässt sich nichts ändern. Um eine Beschreibung, den Titel oder die Sprache zu "
+                             "korrigieren, gehen Sie zu {link}.",
     },
 }
 
@@ -580,6 +642,12 @@ button.secondary, .button.secondary { background: var(--card); color: var(--link
 button:disabled { opacity: .55; cursor: not-allowed; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1.5rem 0; }
 .actions .start-reason { margin: 0; flex: 1 1 14rem; color: var(--ink); }   /* why the start button is grey */
+.first-step { border: 3px solid var(--teal); }                                /* 1.1.7: download the helpers first */
+.first-step h2 { margin-top: 0; display: flex; align-items: center; gap: .7rem; }
+.first-step .status { margin: .8rem 0 0; }
+.first-step form { margin: .8rem 0 .4rem; }
+.links a.main { border-color: var(--teal); background: var(--ok-bg); }       /* the review: the main next step */
+.links a[aria-disabled="true"] { cursor: progress; }
 .status { background: var(--ok-bg); color: var(--ok-ink); padding: .9rem 1.1rem; border-radius: .7rem; margin: 0 0 1.25rem; }
 .alert { background: var(--card); border: 2px solid var(--error); color: var(--error); padding: .9rem 1.1rem;
          border-radius: .7rem; margin: 0 0 1.25rem; font-weight: 700; }
@@ -706,13 +774,14 @@ LOGO = _logo()
 
 
 def choice(kind: str, name: str, value: str, ident: str, label: str, lines: list[str], checked: bool = False,
-           disabled: bool = False) -> str:
+           disabled: bool = False, html_last: bool = False) -> str:
     """
     One option box: the input, its bold label and its explanation inside the box (connected with
     aria-describedby). The whole box can be clicked. With more than one line, the last line says
-    what is set up on this computer.
+    what is set up on this computer; html_last: that line is ready-made HTML (for example with a link).
     """
-    parts = [f'<span class="state">{html.escape(line)}</span>' if index == len(lines) - 1 and len(lines) > 1
+    last = len(lines) - 1
+    parts = [f'<span class="state">{line if html_last else html.escape(line)}</span>' if index == last and len(lines) > 1
              else f"<span>{html.escape(line)}</span>" for index, line in enumerate(lines)]
     flags = (" checked" if checked else "") + (" disabled" if disabled else "")
     return (f'  <div class="choice"><input type="{kind}" id="{ident}" name="{name}" value="{value}"{flags} '
@@ -824,19 +893,25 @@ def _tour_example_html(t: dict, token: str, examples: dict) -> str:
 </div>"""
 
 
-def tour(language: str, token: str, auto: bool) -> str:
+def tour(language: str, token: str, auto: bool, tools: str = "") -> str:
     """
     The guided tour of the start page (Phase 12c): a dialog next to each part, the rest of the page
     shaded. It starts by itself the first time (auto) and from the "Guided tour" link at any time.
     Keyboard and screen reader: a modal dialog (Esc closes it, focus stays inside and returns
     afterwards); each new step is announced politely. No movement for people who turn motion off.
+    1.1.7: while the helper programs are missing (tools "needed") or downloading ("running"), the first
+    step shows where to download them; the last step says why the start button is still grey.
     """
     import json
 
     t = TEXT[language]
     examples = _tour_examples()
-    data = json.dumps({"steps": t["tour_steps"], "count": t["tour_count"], "next": t["tour_next"],
+    steps = [[title, text, f"tour-{number}"] for number, (title, text) in enumerate(t["tour_steps"], start=1)]
+    if tools in ("needed", "running"):
+        steps.insert(0, [*t["tour_tools" if tools == "needed" else "tour_tools_working"], "tour-0"])
+    data = json.dumps({"steps": steps, "count": t["tour_count"], "next": t["tour_next"],
                        "done": t["tour_done"], "auto": auto, "seen": f"/{token}/tour-seen",
+                       "start_disabled": t["tour_start_disabled"],
                        "texts": examples["texts"] if examples else None, "rules_note": t["ex_rules_note"]})
     example_html = _tour_example_html(t, token, examples) if examples else ""
     return f"""<dialog class="tour" id="tour" aria-labelledby="tour-title" aria-describedby="tour-text">
@@ -855,7 +930,7 @@ def tour(language: str, token: str, auto: bool) -> str:
   var $ = function (id) {{ return document.getElementById(id); }};
   var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var index = 0, opener = null, total = data.steps.length;
-  function target() {{ return $("tour-" + (index + 1)); }}
+  function target() {{ return $(data.steps[index][2]); }}
   var wide = function () {{ return window.innerWidth > 640; }};
   function place() {{
     var element = target();
@@ -882,12 +957,17 @@ def tour(language: str, token: str, auto: bool) -> str:
     index = number;
     $("tour-count").textContent = data.count.replace("{{n}}", number + 1).replace("{{total}}", total);
     $("tour-title").textContent = data.steps[number][0];
-    $("tour-text").textContent = data.steps[number][1];
+    var text = data.steps[number][1], button = $("start-button"), reason = $("start-reason");
+    if (data.steps[number][2] === "tour-6" && button && button.disabled) {{   /* say why it is grey, and what then */
+      text = data.start_disabled.replace("{{reason}}", reason ? reason.textContent : "");
+    }}
+    $("tour-text").textContent = text;
     $("tour-back").hidden = number === 0;
     $("tour-skip").hidden = number === total - 1;
     $("tour-next").textContent = number === total - 1 ? data.done : data.next;
-    document.querySelectorAll(".tour-example").forEach(function (box) {{ box.hidden = box.id !== "tour-ex-" + (number + 1); }});
-    dialog.classList.toggle("has-example", !!$("tour-ex-" + (number + 1)));
+    var example = "tour-ex-" + data.steps[number][2].slice(5);
+    document.querySelectorAll(".tour-example").forEach(function (box) {{ box.hidden = box.id !== example; }});
+    dialog.classList.toggle("has-example", !!$(example));
     bring();
     spot.hidden = false;
     place();
