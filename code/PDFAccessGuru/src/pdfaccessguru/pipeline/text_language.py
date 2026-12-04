@@ -3,10 +3,14 @@ The language of the texts PDFAccessGuru writes into a PDF (1.1.8): picture, form
 descriptions, and the title. They follow the document, never the language of the app or of the computer:
 
 1. the language of the element the text belongs to (its /Lang, or that of an element around it);
-2. else the language of the document: its /Lang, unless most of its text is clearly in another language
+2. for pictures: else the language of the text around the picture on its page, if it is recognised reliably,
+   also when the document's /Lang says something else (the user's decision for 1.1.8: a short English handout
+   marked German by its word processor gets English picture descriptions). The picture element then gets its
+   own /Lang, so screen readers speak the description in that language (mark_language());
+3. else the language of the document: its /Lang, unless most of its text is clearly in another language
    (the language check at the end of a run then corrects /Lang to that language, see meaning.py);
-3. else the language recognised from the document's text (as the language step does later);
-4. else English.
+4. else the language recognised from the document's text (as the language step does later);
+5. else English.
 
 An AI model gets this language as an explicit instruction (instruction()). Texts made by simple rules
 use their built-in words for English and German (rule_language()); other languages use the English words.
@@ -55,15 +59,45 @@ def element_language(element: object) -> str | None:
     return None
 
 
-def text_language(pdf: Pdf, element: object | None = None, document=None) -> str:
-    """The language a text for this element (or for the whole document) must be written in."""
-    return element_language(element) or document_language(pdf, document) or "en"
+_NEARBY_LETTERS = 60                # the text around a picture needs this many letters ...
+_NEARBY_CONFIDENCE = 0.97           # ... and this certainty to decide the language of its description
 
 
-def rule_language(pdf: Pdf, element: object | None = None, document=None) -> str:
+def nearby_language(text: str | None) -> str | None:
+    """The language of the text around a picture, or None if it is too short or not clear enough."""
+    from pdfaccessguru.LLM.fallback import detect_language
+
+    if not text or sum(char.isalpha() for char in text) < _NEARBY_LETTERS:
+        return None
+    return primary(detect_language(" ".join(text.split()), min_confidence=_NEARBY_CONFIDENCE))
+
+
+def text_language(pdf: Pdf, element: object | None = None, document=None, nearby: str | None = None) -> str:
+    """The language a text for this element (or for the whole document) must be written in. nearby: the text
+    around a picture (only pictures use it, see rule 2 above)."""
+    return element_language(element) or nearby_language(nearby) or document_language(pdf, document) or "en"
+
+
+def rule_language(pdf: Pdf, element: object | None = None, document=None, nearby: str | None = None) -> str:
     """The language of the words that simple rules add ("Picture", "link to"): English or German."""
-    language = text_language(pdf, element, document)
+    language = text_language(pdf, element, document, nearby)
     return language if language in BUILT_IN else "en"
+
+
+def mark_language(pdf: Pdf, element: object, language: str, document=None) -> bool:
+    """
+    Give a structure element its own /Lang when its description is in another language than the document will
+    say (rule 2 above), so screen readers speak it in that language. Not if the element or one around it already
+    has a language. Returns True if /Lang was set.
+    """
+    from pikepdf import String
+
+    if not isinstance(element, Dictionary) or element_language(element) or not primary(language):
+        return False
+    if language == (document_language(pdf, document) or "en"):
+        return False
+    element["/Lang"] = String(language)
+    return True
 
 
 def document_language(pdf: Pdf, document=None) -> str | None:
@@ -141,8 +175,8 @@ def language_name(language: str) -> str:
 def instruction(language: str, what: str = "the text") -> str:
     """The sentence that tells an AI which language to write in."""
     name = language_name(language)
-    return (f"Write {what} in {name} (language code {language}), the language of the document, even if the "
-            f"picture, its labels or the text around it are in another language.")
+    return (f"Write {what} in {name} (language code {language}), even if the picture, its labels or some of "
+            f"the text around it are in another language.")
 
 
 def answer_in_language(text: str, language: str) -> bool:
@@ -164,4 +198,5 @@ def forget(pdf: Pdf) -> None:
 
 
 __all__ = ["BUILT_IN", "answer_in_language", "document_language", "element_language", "instruction",
-           "language_name", "primary", "rule_language", "text_language", "forget"]
+           "language_name", "mark_language", "nearby_language", "primary", "rule_language", "text_language",
+           "forget"]

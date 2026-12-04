@@ -41,6 +41,7 @@ class _FigureCorrectionCache:
     page_text_by_index: dict[int, str | None]
     alt_text_by_request: dict[str, str]
     abbreviations: list[str] | None = None
+    words_by_index: dict | None = None        # 1.1.8: the words of each page with their places, read once
 
     def __del__(self) -> None:
         """Release the cached pdfplumber document when its pikepdf owner is gone."""
@@ -63,6 +64,7 @@ class _RenderedFigure:
     crop_bbox: tuple[float, float, float, float]
     page_text: str | None
     pdf: Pdf | None = None
+    nearby_text: str | None = None      # 1.1.8: the page's text outside the picture (its language decides)
 
 
 @corrector("figure-structure-alternate-description-missing")
@@ -94,8 +96,9 @@ def correct_figure_structure_alternate_description_missing(
     correction_started = time.perf_counter()
     rendered_figure = _render_figure(pdf, figure, detected_violation)
     render_finished = time.perf_counter()
-    from pdfaccessguru.pipeline.text_language import text_language
-    language = text_language(pdf, figure)            # 1.1.8: the document's language, never the app's
+    from pdfaccessguru.pipeline.text_language import mark_language, text_language
+    # 1.1.8: the element's language, else that of the text around the picture, else the document's; never the app's
+    language = text_language(pdf, figure, nearby=rendered_figure.nearby_text)
     context_json = _render_figure_context(pdf, figure, rendered_figure, role_map, language)
     if len(context_json) > _MAX_CONTEXT_LENGTH:
         raise _correction_error(
@@ -117,12 +120,13 @@ def correct_figure_structure_alternate_description_missing(
         from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.pictures import describe_picture
 
         validated_alt_text, source = describe_picture(
-            pdf, figure, rendered_figure.image.image_data, rendered_figure.page_text)
+            pdf, figure, rendered_figure.image.image_data, rendered_figure.page_text, language)
         written_by_ai = False
         wrote_with_rules("alt_text")       # 1.1.8: also counted when an AI was set up but gave no usable answer
 
     # Write only after image extraction and text generation succeeded.
     figure["/Alt"] = String(validated_alt_text)
+    mark_language(pdf, figure, language)     # 1.1.8: another language than the document's: screen readers know it
     how = "by an AI model" if written_by_ai else "from the text around the picture (no AI)"
     report_review(
         f"This picture description was written {how}: '{validated_alt_text}'. Please check it.",
@@ -240,6 +244,18 @@ def _render_figure(
         raise _correction_error(
             detected_violation, "could not render the Figure"
         ) from exception
+    try:                                      # 1.1.8: words inside the picture (chart labels) do not count
+        if cache.words_by_index is None:
+            cache.words_by_index = {}
+        if page_index not in cache.words_by_index:
+            cache.words_by_index[page_index] = page.extract_words()
+        x0, top, x1, bottom = crop_bbox
+        nearby_text = " ".join(
+            word["text"] for word in cache.words_by_index[page_index]
+            if not (x0 <= (word["x0"] + word["x1"]) / 2 <= x1 and top <= (word["top"] + word["bottom"]) / 2 <= bottom)
+        ) or None
+    except Exception:
+        nearby_text = page_text
 
     return _RenderedFigure(
         image=Image(png.getvalue()),
@@ -247,6 +263,7 @@ def _render_figure(
         crop_bbox=crop_bbox,
         page_text=page_text or None,
         pdf=pdf,
+        nearby_text=nearby_text,
     )
 
 

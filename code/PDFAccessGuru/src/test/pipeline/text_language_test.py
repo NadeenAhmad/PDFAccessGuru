@@ -208,3 +208,74 @@ def test_a_job_in_the_german_app_writes_english_descriptions_for_an_english_file
                 stack.append(node.get("/K"))
     assert links == ["More details: www.example.org/survey"]
     assert alts and all("Abbildung" not in alt for alt in alts) and any(alt.startswith("Picture") for alt in alts)
+
+
+# --- 1.1.8, the user's decision: picture descriptions follow the text around the picture ----------------------------
+
+def test_a_picture_follows_the_text_around_it_even_against_the_document_entry(tmp_path):
+    from pdfaccessguru.pipeline.text_language import mark_language
+
+    pdf = _pdf(tmp_path, ENGLISH, paragraphs=2, lang="de-DE")        # too short to correct the entry
+    figure = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Figure))
+    assert text_language(pdf, figure) == "de"                         # without the text around it: the entry
+    assert text_language(pdf, figure, nearby=ENGLISH) == "en"
+    assert rule_language(pdf, figure, nearby=ENGLISH) == "en"
+    assert mark_language(pdf, figure, "en") and str(figure.Lang) == "en"   # screen readers speak it in English
+    assert not mark_language(pdf, figure, "en")                        # already marked: nothing more
+    other = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Figure))
+    assert not mark_language(pdf, other, "de") and "/Lang" not in other     # the document's language: no mark
+
+
+def test_the_element_language_still_comes_first_and_unclear_text_around_it_does_not_count(tmp_path):
+    pdf = _pdf(tmp_path, ENGLISH, paragraphs=2, lang="de-DE")
+    section = Dictionary(Type=Name.StructElem, S=Name.Sect, Lang=pikepdf.String("fr"))
+    figure = Dictionary(Type=Name.StructElem, S=Name.Figure, P=section)
+    assert text_language(pdf, figure, nearby=ENGLISH) == "fr"
+    plain = Dictionary(Type=Name.StructElem, S=Name.Figure)
+    assert text_language(pdf, plain, nearby="Figure 3: 2023 2024 2025") == "de"      # too little text to tell
+
+
+def test_a_short_english_file_marked_german_gets_english_picture_descriptions_marked_english(tmp_path, monkeypatch):
+    """The whole pipeline without AI: the file says de-DE, its text is English and too short to change that."""
+    from pdfaccessguru.LLM.client import settings
+    from pdfaccessguru.pipeline.pipeline import run_pipeline
+
+    monkeypatch.setenv("PDFACCESSGURU_AI", "none")
+    settings(refresh=True)
+    document = fitz.open()
+    page = document.new_page(width=595, height=842)
+    page.insert_textbox(fitz.Rect(60, 60, 535, 300), "\n\n".join([ENGLISH] * 2), fontsize=10, fontname="helv")
+    pixmap = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 40, 40), False)
+    pixmap.clear_with(120)
+    page.insert_image(fitz.Rect(60, 320, 200, 460), pixmap=pixmap)
+    document.save(tmp_path / "in.pdf")
+    with pikepdf.open(tmp_path / "in.pdf", allow_overwriting_input=True) as pdf:
+        pdf.Root["/Lang"] = pikepdf.String("de-DE")
+        pdf.save(tmp_path / "in.pdf")
+    run_pipeline(str(tmp_path / "in.pdf"), str(tmp_path / "out.pdf"))
+    with pikepdf.open(tmp_path / "out.pdf") as pdf:
+        assert str(pdf.Root.Lang) == "de-DE"
+        figures, stack = [], [pdf.Root.StructTreeRoot.get("/K")]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, pikepdf.Array):
+                stack.extend(node)
+            elif isinstance(node, Dictionary) and node.get("/S") is not None:
+                if node.get("/Alt") is not None:
+                    figures.append((str(node.Alt), str(node.get("/Lang", ""))))
+                stack.append(node.get("/K"))
+    assert figures and all(alt.startswith("Picture") and lang == "en" for alt, lang in figures), figures
+
+
+def test_a_rewritten_description_takes_its_language_mark_along(tmp_path):
+    from pdfaccessguru.webapp import review
+
+    pdf = _pdf(tmp_path, ENGLISH, paragraphs=2, lang="de-DE")
+    figure = pdf.make_indirect(Dictionary(Type=Name.StructElem, S=Name.Figure, Lang=pikepdf.String("en")))
+    review._follow_language(pdf, figure, "Ein Balkendiagramm der Umsätze pro Jahr; sie steigen von 10 auf 40 Millionen Euro.")
+    assert "/Lang" not in figure                                       # now in the document's language
+    figure["/Lang"] = pikepdf.String("en")
+    review._follow_language(pdf, figure, "Un graphique en barres des ventes par année ; elles passent de 10 à 40 millions d'euros entre 2020 et 2024.")
+    assert str(figure.Lang) == "fr"
+    review._follow_language(pdf, figure, "Logo")                       # too short to tell: unchanged
+    assert str(figure.Lang) == "fr"

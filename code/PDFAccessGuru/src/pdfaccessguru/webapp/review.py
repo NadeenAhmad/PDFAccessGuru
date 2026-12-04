@@ -280,6 +280,8 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
                 continue
             if str(obj.get("/" + field) or "") != text:
                 obj["/" + field] = pikepdf.String(text)
+                if field == "Alt":
+                    _follow_language(pdf, obj, text)
                 changed += 1
         if changed:
             temporary = fixed.with_name(fixed.name + ".saving")
@@ -287,6 +289,24 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
     if changed:
         os.replace(temporary, fixed)
     return changed
+
+
+def _follow_language(pdf: pikepdf.Pdf, element: Dictionary, text: str) -> None:
+    """
+    1.1.8: a picture whose description is in another language than the document has its own /Lang. When a person
+    rewrites the description, that language follows the new text if it is recognised reliably: back to the
+    document's language (the element's own /Lang is removed), or another language (set). Otherwise nothing changes.
+    """
+    from pdfaccessguru.pipeline.text_language import nearby_language, primary
+
+    own = primary(element.get("/Lang"))
+    written = nearby_language(text) if own else None          # only elements with their own language
+    if not written or written == own:
+        return
+    if written == primary(pdf.Root.get("/Lang")):
+        del element["/Lang"]
+    else:
+        element["/Lang"] = pikepdf.String(written)
 
 
 # ---------------------------------------------------------------- what was hidden as decoration

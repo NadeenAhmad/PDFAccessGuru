@@ -22,10 +22,13 @@ CAPTION_START = re.compile(r"^\s*(fig(ure)?\.?|abb(ildung)?\.?|image|bild|chart|
 _WORDS = {"en": ("Picture", "Picture with the text"), "de": ("Abbildung", "Abbildung mit dem Text")}
 
 
-def _words(pdf: Pdf, figure: Dictionary | None = None) -> tuple[str, str]:
-    """The tool's own words in the language of the picture's text (1.1.8: also before the document has /Lang)."""
-    from pdfaccessguru.pipeline.text_language import rule_language
+def _words(pdf: Pdf, figure: Dictionary | None = None, language: str | None = None) -> tuple[str, str]:
+    """The tool's own words in the language the description is written in (1.1.8: the language chosen by the
+    picture fix, else the element's or the document's, also before the document has /Lang)."""
+    from pdfaccessguru.pipeline.text_language import BUILT_IN, rule_language
 
+    if language:
+        return _WORDS[language if language in BUILT_IN else "en"]
     return _WORDS[rule_language(pdf, figure)]
 
 
@@ -79,9 +82,10 @@ def _ocr(png: bytes) -> str:
         return ""
 
 
-def describe_picture(pdf: Pdf, figure: Dictionary, png: bytes | None, page_text: str | None) -> tuple[str, str]:
-    """(description, source) where source is caption, text, ocr or none."""
-    generic, with_text = _words(pdf, figure)
+def describe_picture(pdf: Pdf, figure: Dictionary, png: bytes | None, page_text: str | None,
+                     language: str | None = None) -> tuple[str, str]:
+    """(description, source) where source is caption, text, ocr or none. language: of the tool's own words."""
+    generic, with_text = _words(pdf, figure, language)
     layout = Layout(pdf)
     caption = _caption_from_tags(pdf, figure, layout)
     if caption is None and page_text:
