@@ -31,6 +31,21 @@ def _hide_the_installed_tools_settings() -> None:
 
 _hide_the_installed_tools_settings()
 
+@pytest.fixture(autouse=True)
+def _no_key_checks_over_the_internet(monkeypatch):
+    """
+    1.1.8: the app and every run ask the online AI service whether it accepts the API key. Tests never send a key
+    anywhere: the check answers "unknown" (as when the service cannot say) unless a test sets its own answer.
+    The real check is tested with simulated answers (LLM/key_check_test.py).
+    """
+    from pdfaccessguru.LLM import client
+
+    monkeypatch.setattr(client, "check_key", lambda provider, key, model="": client.KeyCheck("unknown", ""))
+    client.set_problem(None)
+    yield
+    client.set_problem(None)
+
+
 # Load the developer's local .env (if any) so that live LLM tests run when a key is configured.
 load_dotenv(TEST_ROOT.parents[1] / ".env")
 

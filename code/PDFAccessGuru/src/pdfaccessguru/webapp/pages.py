@@ -124,6 +124,7 @@ TEXT = {
         "key_remove": "Remove API key",
         "key_invalid": "This does not look like a complete API key. Please copy the whole API key and try again.",
         "key_saved": "API key saved.",
+        "key_checking": "Checking your API key …",
         "key_removed": "API key removed.",
         "model_label": "Model",
         "ollama_model_help": "The models installed on your computer. Only a model that reads pictures can describe "
@@ -390,6 +391,7 @@ TEXT = {
         "key_invalid": "Das sieht nicht wie ein vollständiger API-Schlüssel aus. Bitte kopieren Sie den ganzen API-Schlüssel "
                        "und versuchen Sie es noch einmal.",
         "key_saved": "API-Schlüssel gespeichert.",
+        "key_checking": "Ihr API-Schlüssel wird geprüft …",
         "key_removed": "API-Schlüssel entfernt.",
         "model_label": "Modell",
         "ollama_model_help": "Die auf Ihrem Computer installierten Modelle. Nur ein Modell, das Bilder liest, kann "
@@ -642,6 +644,9 @@ button.secondary, .button.secondary { background: var(--card); color: var(--link
 button:disabled { opacity: .55; cursor: not-allowed; }
 .actions { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin: 1.5rem 0; }
 .actions .start-reason { margin: 0; flex: 1 1 14rem; color: var(--ink); }   /* why the start button is grey */
+.actions #start-problem { flex: 1 1 100%; margin: 0; }           /* 1.1.8: the API key does not work */
+.actions #start-checking { margin: 0; flex: 1 1 10rem; }
+#ai-problem { margin-top: 1rem; }                                  /* 1.1.8: the online AI stopped */
 .first-step { border: 3px solid var(--teal); }                                /* 1.1.7: download the helpers first */
 .first-step h2 { margin-top: 0; display: flex; align-items: center; gap: .7rem; }
 .first-step .status { margin: .8rem 0 0; }

@@ -193,15 +193,18 @@ def _annotation_context(document, number: int, annotation, target) -> str:
     if annotation.get("/Subtype") == Name.Widget:
         name = target.get("/T")
         return f"Field name: {name}" if name is not None else ""
+    from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.links import link_text_and_sentence
+
     parts = []
     rect = annotation.get("/Rect")
     if isinstance(rect, Array) and len(rect) == 4:
-        page = document[number - 1]
-        x0, y0, x1, y1 = (float(v) for v in rect)
-        area = fitz.Rect(x0, y0, x1, y1) * page.transformation_matrix
-        visible = " ".join(page.get_textbox(area.normalize()).split())
-        if visible:
-            parts.append(f"Text on the page: {visible[:_MAX_CONTEXT].rstrip(' .')}")
+        # 1.1.8: whole words inside the link area, and the sentence the link stands in (see links.py)
+        visible, sentence = link_text_and_sentence(document[number - 1], annotation)
+        shown = sentence or visible
+        if shown:
+            if len(shown) > _MAX_CONTEXT:
+                shown = shown[:_MAX_CONTEXT].rsplit(" ", 1)[0]
+            parts.append(f"Text on the page: {shown.rstrip(' .')}")
     action = annotation.get("/A")
     if isinstance(action, Dictionary) and action.get("/URI") is not None:
         parts.append(f"Goes to: {str(action.URI)[:_MAX_CONTEXT]}")

@@ -37,7 +37,7 @@ from pdfaccessguru.pipeline.reporting.writer import (
     report_phase_summary,
     report_warn,
 )
-from pdfaccessguru.LLM.fallback import start_run as start_ai_run
+from pdfaccessguru.LLM.fallback import finish_run as finish_ai_run, start_run as start_ai_run
 from pdfaccessguru.pipeline.protection import start_run as start_protection_run
 from pdfaccessguru.pipeline.stages import STAGES, Stage, ordered_rules, page_of_context
 from pdfaccessguru.pipeline.text_tagging import measure_text_tagging
@@ -89,6 +89,8 @@ def run_pipeline(
                     start_ai_run()                     # which AI writes texts, or the "no AI" note
 
                 _correct_in_stages(document, findings, check_path, progress, cancel_event)
+                with report_phase("ai"):
+                    finish_ai_run()                    # 1.1.8: an online AI that stopped, texts written by rules
                 progress("Checking meaning and structure", 0.92)
                 with report_phase("meaning"):
                     _check_meaning(document, meaning)

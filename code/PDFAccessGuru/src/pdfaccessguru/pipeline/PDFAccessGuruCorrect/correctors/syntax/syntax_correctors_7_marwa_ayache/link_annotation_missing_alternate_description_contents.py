@@ -25,15 +25,15 @@ def correct_link_annotation_missing_alternate_description_contents(detected_viol
     is exact. The AI is asked only for links with neither visible text nor a readable target;
     without an AI those get the word "Link" and are listed for checking.
     """
-    from pdfaccessguru.LLM.fallback import ai_available, note_fallback
+    from pdfaccessguru.LLM.fallback import ai_available, wrote_with_rules
     from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.links import describe_links
     from pdfaccessguru.pipeline.reporting.writer import report_info
 
-    def ask_ai(annotation, page_number: int) -> str | None:
+    def ask_ai(annotation, page_number: int, nearby_text: str = "") -> str | None:
         if not ai_available():
             return None
         try:
-            return prompt_link_annotation_contents(annotation) or None
+            return prompt_link_annotation_contents(annotation, nearby_text, language=_text_language(pdf)) or None
         except Exception:
             return None
 
@@ -43,20 +43,25 @@ def correct_link_annotation_missing_alternate_description_contents(detected_viol
     if result.by_ai:
         report_review(f"{result.by_ai} link description(s) were written by an AI model. Please check them.")
     if result.generic:
-        if not ai_available():
-            note_fallback("link_text")
+        wrote_with_rules("link_text", result.generic)
         report_review(f"{result.generic} link(s) have neither visible text nor a readable target; "
                       "they were described only as 'Link'. Please add a better description.")
 
 
-def prompt_link_annotation_contents(link_annotation) -> str:
+def _text_language(pdf) -> str:
+    from pdfaccessguru.pipeline.text_language import text_language
+
+    return text_language(pdf)
+
+
+def prompt_link_annotation_contents(link_annotation, nearby_text: str = "", language: str | None = None) -> str:
     """
     Ask the configured OpenRouter provider for the missing /Contents value.
 
     The response is sanitized because this value is written directly into the
-    PDF annotation dictionary.
+    PDF annotation dictionary. 1.1.8: with the text next to the link and the document's language.
     """
-    system_prompt, user_prompt = build_prompt_link_annotation_contents(link_annotation)
+    system_prompt, user_prompt = build_prompt_link_annotation_contents(link_annotation, nearby_text, language)
     response = OpenRouterBaseProvider().send_message(system_prompt, user_prompt)
     contents = _sanitize_contents_response(response)
 
@@ -66,7 +71,8 @@ def prompt_link_annotation_contents(link_annotation) -> str:
     return contents
 
 
-def build_prompt_link_annotation_contents(link_annotation) -> tuple[str, str]:
+def build_prompt_link_annotation_contents(link_annotation, nearby_text: str = "",
+                                         language: str | None = None) -> tuple[str, str]:
     """
     Build a role-play prompt pair for generating a link annotation /Contents value.
     """
@@ -78,7 +84,12 @@ def build_prompt_link_annotation_contents(link_annotation) -> tuple[str, str]:
         "{{LINK_ANNOTATION_CONTEXT}}",
         _build_link_annotation_context(link_annotation),
     )
+    if nearby_text:
+        user_prompt += f"\nText next to the link on the page: {nearby_text}"
+    if language:
+        from pdfaccessguru.pipeline.text_language import instruction
 
+        system_prompt = system_prompt.rstrip() + "\n" + instruction(language, "the description")
     return system_prompt, user_prompt
 
 

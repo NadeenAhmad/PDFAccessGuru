@@ -180,6 +180,13 @@ def _fix_one(source: Path, args: argparse.Namespace) -> int:
     if metrics.review_items:
         _say(f"Texts the tool wrote for you to review: {len(metrics.review_items)}"
              + ("" if include_review else " (add --review-list to list them in the report)"))
+    from pdfaccessguru.LLM.client import problem
+    if problem() is not None:                          # 1.1.8: the online AI could not write the descriptions
+        from pdfaccessguru.LLM.fallback import problem_message
+        _say("")
+        from pdfaccessguru.LLM.fallback import problem_when
+        _say(problem_message(problem(), problem_when() or "during").replace(
+            "under “An online AI like ChatGPT” and select Save API key", "in the app (or in your settings file)"))
     _say(f"New file: {output}")
     _say(f"Report:   {report_base.with_suffix('.md')} (in {language_name(language)}, the language of the PDF)"
          if not args.language or args.language == "auto" else f"Report:   {report_base.with_suffix('.md')}")

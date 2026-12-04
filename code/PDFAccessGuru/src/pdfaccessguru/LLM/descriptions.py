@@ -54,7 +54,7 @@ _RULES = """- Describe meaning, not looks. Mention a colour, shape or position o
   Write formulas, symbols and units in words where needed.
 - Do not start with "image of" or "picture of", and do not repeat the caption word for word.
 - Do not guess details that are neither visible nor stated in the text.
-Write in the language of the document. The supplied image is the figure; the JSON gives its place in the document
+{language} The supplied image is the figure; the JSON gives its place in the document
 and the text around it.
 
 Return only JSON in this exact form:
@@ -72,16 +72,29 @@ def length_limit(chosen: str | None = None) -> int:
     return _LIMITS.get(chosen or level(), _LIMITS[DEFAULT_LEVEL])
 
 
-def system_prompt(chosen: str | None = None) -> str:
-    """The instructions for the AI at this level of detail."""
-    return f"{_INTRO}\n{_LENGTH.get(chosen or level(), _LENGTH[DEFAULT_LEVEL])}\n{_RULES}"
+def system_prompt(chosen: str | None = None, language: str | None = None) -> str:
+    """The instructions for the AI at this level of detail; 1.1.8: in the language the description must have
+    (the document's, see pipeline/text_language.py), named explicitly."""
+    if language:
+        from pdfaccessguru.pipeline.text_language import instruction
+
+        said = instruction(language, "the alt text")
+    else:
+        said = "Write in the language of the document."
+    rules = _RULES.replace("{language}", said)
+    return f"{_INTRO}\n{_LENGTH.get(chosen or level(), _LENGTH[DEFAULT_LEVEL])}\n{rules}"
 
 
-def user_prompt(context_json: str, abbreviations: list[str] | None = None) -> str:
+def user_prompt(context_json: str, abbreviations: list[str] | None = None, language: str | None = None) -> str:
     """The figure's context (PDF-derived data stays in the user role) and the document's abbreviations."""
     listed = "\n".join("- " + line for line in abbreviations or []) or "(none found)"
+    reminder = ""
+    if language:
+        from pdfaccessguru.pipeline.text_language import language_name
+
+        reminder = f"\n\nWrite the alt text in {language_name(language)}."
     return (f"Figure structure and page context:\n{context_json}\n\n"
-            f"Abbreviations defined in this document:\n{listed}")
+            f"Abbreviations defined in this document:\n{listed}{reminder}")
 
 
 _SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")

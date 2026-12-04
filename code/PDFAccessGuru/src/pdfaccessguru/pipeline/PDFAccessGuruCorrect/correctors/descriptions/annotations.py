@@ -73,11 +73,13 @@ def _has_alt_on_tag(pdf: Pdf, annotation: Dictionary) -> bool:
 
 
 def describe_annotations(pdf: Pdf) -> AnnotationResult:
+    from pdfaccessguru.pipeline.text_language import rule_language
+
     result = AnnotationResult()
-    words = _WORDS["de" if str(pdf.Root.get("/Lang", "")).lower().startswith("de") else "en"]
     buffer = io.BytesIO()
     pdf.save(buffer)                    # one copy for reading text, shared with the links
     with fitz.open(stream=buffer.getvalue(), filetype="pdf") as document:
+        words = _WORDS[rule_language(pdf, document=document)]      # 1.1.8: also before the document has /Lang
         links = describe_links(pdf, document=document)
         result.links = links.described
         result.generic += links.generic

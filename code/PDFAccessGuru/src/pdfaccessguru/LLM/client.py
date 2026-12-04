@@ -11,6 +11,11 @@ default) a configured key is used, otherwise a running Ollama, otherwise no AI.
 PDFACCESSGURU_PRIVACY=local allows only Ollama, so no document content is ever sent away.
 
 Without an AI every task falls back to simple rules (see LLM/fallback.py) and the report says so.
+
+1.1.8: an online API key that is wrong, revoked or out of credit no longer falls back silently. check_key() asks
+the service for free whether it accepts the key (when it is saved, and at the start of every run), and a request
+that fails because of the key or the credit stops the online AI for the rest of the run (problem()). The app and
+the report then say what happened and what to do. The key itself is never printed, logged or put in a message.
 """
 
 from __future__ import annotations
@@ -45,6 +50,127 @@ _REFUSED: dict[str, set[str]] = {}
 
 class LLMNotConfigured(OpenRouterConnectionFailedException):
     """No language model is set up (or none that can do this task). Use the fallback."""
+
+
+class AIStopped(OpenRouterConnectionFailedException):
+    """The online AI cannot be used any more in this run (see problem()). Use the fallback."""
+
+
+# --- checking an online API key (1.1.8) -----------------------------------------------------------------------------
+
+SERVICE_NAMES = {"openrouter": "OpenRouter", "openai": "OpenAI"}
+PROBLEMS = ("key_rejected", "no_credit", "unreachable")
+
+
+@dataclass(frozen=True)
+class KeyCheck:
+    """What an online AI service says about an API key: state is "ok", one of PROBLEMS, or "unknown"."""
+    state: str
+    service: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.state not in PROBLEMS
+
+
+def provider_for_key(key: str) -> str:
+    """OpenRouter keys start with "sk-or-"; any other key is taken as an OpenAI key (as save_api_key does)."""
+    return "openrouter" if key.strip().startswith("sk-or-") else "openai"
+
+
+_CHECKED: dict = {}                      # (provider, fingerprint of the key, model) -> (time, KeyCheck): 60 s
+
+
+def check_key(provider: str, key: str, model: str = "") -> KeyCheck:
+    """The answer of _check_key, kept for a minute: saving the key, the start page and the run each ask once."""
+    import hashlib
+    import time
+
+    fingerprint = (provider, hashlib.sha256(key.encode("utf-8", "replace")).hexdigest(), model)
+    kept = _CHECKED.get(fingerprint)
+    if kept is not None and time.monotonic() - kept[0] < 60:
+        return kept[1]
+    result = _check_key(provider, key, model)
+    if result.state in ("ok", "key_rejected", "no_credit"):
+        _CHECKED[fingerprint] = (time.monotonic(), result)
+    return result
+
+
+def _check_key(provider: str, key: str, model: str = "") -> KeyCheck:
+    """
+    Ask the service whether it accepts the key, without using any credit: OpenRouter tells what is left of the key's
+    limit and of the account's credit (GET /key, /credits); OpenAI only whether the key is valid (GET /models) -
+    whether credit is left shows at the first real request. "unreachable" if the service does not answer.
+    """
+    service = SERVICE_NAMES.get(provider, provider)
+    if not key:
+        return KeyCheck("key_rejected", service)
+    headers = {"Authorization": f"Bearer {key}"}
+    try:
+        if provider == "openrouter":
+            answer = requests.get("https://openrouter.ai/api/v1/key", headers=headers, timeout=(5, 15))
+            if answer.status_code == 404:                       # the older address of the same information
+                answer = requests.get("https://openrouter.ai/api/v1/auth/key", headers=headers, timeout=(5, 15))
+            state = _state_of(answer)
+            if state != "ok":
+                return KeyCheck(state, service)
+            data = _json(answer).get("data") or {}
+            remaining = data.get("limit_remaining")
+            if isinstance(remaining, (int, float)) and remaining <= 0:
+                return KeyCheck("no_credit", service)           # the key's own spending limit is reached
+            if not model.endswith(":free"):
+                credits = requests.get("https://openrouter.ai/api/v1/credits", headers=headers, timeout=(5, 15))
+                info = (_json(credits).get("data") or {}) if credits.status_code == 200 else {}
+                total, used = info.get("total_credits"), info.get("total_usage")
+                if isinstance(total, (int, float)) and isinstance(used, (int, float)) and total - used <= 0:
+                    return KeyCheck("no_credit", service)
+            return KeyCheck("ok", service)
+        answer = requests.get("https://api.openai.com/v1/models", headers=headers, timeout=(5, 15))
+        state = _state_of(answer)
+        return KeyCheck(state if state in PROBLEMS else "ok", service)
+    except (requests.ConnectionError, requests.Timeout):
+        return KeyCheck("unreachable", service)
+    except (requests.RequestException, ValueError, TypeError, AttributeError):
+        return KeyCheck("unknown", service)
+
+
+def _json(answer) -> dict:
+    try:
+        data = answer.json()
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _state_of(answer) -> str:
+    """What an answer of an online AI service says about the key and the credit (only the status and its message)."""
+    status = answer.status_code
+    if status < 400:
+        return "ok"
+    message = (getattr(answer, "text", "") or "")[:2000].lower()
+    if status == 401:
+        return "key_rejected"
+    if status == 402 or (status in (403, 429) and any(word in message for word in
+                                                       ("insufficient_quota", "credit", "quota", "key limit",
+                                                        "limit exceeded", "billing"))):
+        return "no_credit"
+    if status == 403:
+        return "key_rejected"
+    return "unknown"
+
+
+_problem: KeyCheck | None = None        # why the online AI stopped in this run, or None
+_failures_in_a_row = 0                   # requests that could not reach the online service, one after the other
+
+
+def problem() -> KeyCheck | None:
+    """Why the online AI cannot be used any more in this run (key rejected, credit used up, unreachable), or None."""
+    return _problem
+
+
+def set_problem(check: KeyCheck | None) -> None:
+    global _problem, _failures_in_a_row
+    _problem, _failures_in_a_row = check, 0
 
 
 @dataclass(frozen=True)
@@ -247,8 +373,12 @@ class LLMClient:
         self.config = config or settings()
 
     def _post(self, model: str, messages: list, json_mode: bool, kind: str) -> str:
+        global _problem, _failures_in_a_row
         if not self.config.available:
             raise LLMNotConfigured(self.config.reason)
+        online = not self.config.local
+        if online and _problem is not None:
+            raise AIStopped(_problem.state)                 # no more requests in this run (1.1.8)
         optional = {"temperature": 0.2}
         if self.config.local:            # thinking makes local models ~8x slower (Gemma 4 E4B: 4 s vs 33 s a picture)
             optional["reasoning_effort"] = "none"
@@ -268,9 +398,21 @@ class LLMClient:
                 for name in refused:
                     del payload[name]
                 response = _post_within(deadline, self.config.url, headers=headers, json=payload, timeout=timeout)
+            if online:
+                _failures_in_a_row = 0
+                state = _state_of(response)
+                if state in ("key_rejected", "no_credit"):          # every further request would fail the same way
+                    _problem = KeyCheck(state, SERVICE_NAMES.get(self.config.provider, self.config.provider))
+                    raise AIStopped(state)
             response.raise_for_status()
             usage[kind] += 1
             return response.json()["choices"][0]["message"]["content"] or ""
+        except (requests.ConnectionError, requests.Timeout) as error:
+            if online:
+                _failures_in_a_row += 1
+                if _failures_in_a_row >= 3 and _problem is None:   # the service cannot be reached: stop waiting
+                    _problem = KeyCheck("unreachable", SERVICE_NAMES.get(self.config.provider, self.config.provider))
+            raise OpenRouterConnectionFailedException(str(error)) from error
         except (requests.RequestException, ValueError, KeyError, IndexError) as error:
             raise OpenRouterConnectionFailedException(str(error)) from error
 
