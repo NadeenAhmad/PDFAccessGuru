@@ -276,7 +276,7 @@ def _update_hint() -> None:
 
 
 def _cmd_shortcut(args: argparse.Namespace) -> int:
-    from pdfaccessguru.shortcuts import create_shortcut, remove_shortcut
+    from pdfaccessguru.shortcuts import create_shortcut, desktop_shortcut_path, remove_shortcut
 
     if args.remove:
         remove_shortcut()
@@ -287,6 +287,9 @@ def _cmd_shortcut(args: argparse.Namespace) -> int:
     except Exception as error:
         return _fail(f"The shortcut could not be created: {error}")
     _say(f"Shortcut created: {target}")
+    desktop = desktop_shortcut_path()
+    if desktop is not None and desktop.is_file():
+        _say(f"Desktop icon created: {desktop}")
     return EXIT_OK
 
 
@@ -372,7 +375,7 @@ def build_parser() -> argparse.ArgumentParser:
     update = commands.add_parser("update", help="update PDFAccessGuru to the newest version")
     update.set_defaults(handler=_cmd_update)
 
-    shortcut = commands.add_parser("shortcut", help="add PDFAccessGuru to the Start menu / Applications / app menu")
+    shortcut = commands.add_parser("shortcut", help="add PDFAccessGuru to the Start menu and the desktop (Windows), Applications (Mac) or the app menu (Linux)")
     shortcut.add_argument("--remove", action="store_true", help="remove the shortcut again")
     shortcut.set_defaults(handler=_cmd_shortcut)
 

@@ -1,14 +1,16 @@
 """
 Creates (or removes) a shortcut that opens the PDFAccessGuru app:
 
-- Windows: an entry in the Start menu,
+- Windows: an entry in the Start menu and an icon on the desktop (Windows search can take minutes
+           to find a new Start menu entry; the desktop icon is there at once),
 - macOS:   "PDFAccessGuru" in the user's Applications folder,
 - Linux:   an entry in the app menu.
 
 The shortcut starts the `pdfaccessguru-app` program that the installer put on the computer,
 and shows the PDFAccessGuru icon (webapp/static/app-icon.*). It is created locally by
 PDFAccessGuru itself, so the system shows no "downloaded from the internet" warning.
-PDFACCESSGURU_SHORTCUT_DIR redirects the target folder (used by tests).
+PDFACCESSGURU_SHORTCUT_DIR redirects the target folder (used by tests; the desktop icon then goes
+into its subfolder "Desktop").
 """
 
 from __future__ import annotations
@@ -50,20 +52,55 @@ def shortcut_path() -> Path:
     return folder / "pdfaccessguru.desktop"
 
 
-def create_shortcut() -> Path:
+def _desktop_folder() -> Path | None:
+    """The user's desktop folder on Windows (it can be moved, for example into OneDrive), or None."""
+    override = os.environ.get("PDFACCESSGURU_SHORTCUT_DIR")
+    if override:
+        return Path(override) / "Desktop"
+    try:
+        import ctypes
+
+        buffer = ctypes.create_unicode_buffer(260)
+        # CSIDL_DESKTOPDIRECTORY (0x10): the folder the desktop shows, wherever the user moved it
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buffer) == 0 and buffer.value:  # type: ignore[attr-defined]
+            return Path(buffer.value)
+    except Exception:
+        pass
+    profile = os.environ.get("USERPROFILE")
+    return Path(profile) / "Desktop" if profile else None
+
+
+def desktop_shortcut_path() -> Path | None:
+    """Where the desktop icon is (Windows only), or None."""
+    if platform.system() != "Windows":
+        return None
+    folder = _desktop_folder()
+    return folder / f"{NAME}.lnk" if folder else None
+
+
+def create_shortcut(desktop: bool = True) -> Path:
+    """
+    Write the shortcut (again). On Windows also the desktop icon, unless desktop=False (an update
+    refreshes the desktop icon only if it is still there, so a deleted one does not come back).
+    """
     launcher = _app_launcher()
     target = shortcut_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     system = platform.system()
     if system == "Windows":
+        on_desktop = desktop_shortcut_path() if desktop else None
+        if on_desktop is not None:
+            on_desktop.parent.mkdir(parents=True, exist_ok=True)
         script = (
-            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:PAG_LNK); "
+            "foreach ($lnk in @($env:PAG_LNK, $env:PAG_DESKTOP_LNK)) { if (-not $lnk) { continue }; "
+            "$s = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk); "
             "$s.TargetPath = $env:PAG_TARGET; $s.Description = 'Make PDF files accessible'; "
-            "$s.IconLocation = $env:PAG_ICON + ',0'; $s.Save()"
+            "$s.IconLocation = $env:PAG_ICON + ',0'; $s.Save() }"
         )
         subprocess.run(
             ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script],
             check=True, env={**os.environ, "PAG_LNK": str(target), "PAG_TARGET": str(launcher),
+                             "PAG_DESKTOP_LNK": str(on_desktop) if on_desktop is not None else "",
                              "PAG_ICON": str(ICONS / "app-icon.ico")},
         )
     elif system == "Darwin":
@@ -133,7 +170,8 @@ def refresh_after_update() -> None:
             settings = {}
         if not isinstance(settings, dict) or settings.get("shortcut_version") == _version():
             return
-        create_shortcut()
+        desktop = desktop_shortcut_path()
+        create_shortcut(desktop=desktop is not None and desktop.exists())
         settings["shortcut_version"] = _version()
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(settings, indent=1), encoding="utf-8")
@@ -142,8 +180,12 @@ def refresh_after_update() -> None:
 
 
 def remove_shortcut() -> None:
+    """Remove the shortcut, and on Windows the desktop icon too."""
     target = shortcut_path()
     if target.is_dir():
         shutil.rmtree(target, ignore_errors=True)
     elif target.exists():
         target.unlink()
+    desktop = desktop_shortcut_path()
+    if desktop is not None and desktop.is_file():
+        desktop.unlink()
