@@ -56,8 +56,44 @@ def find_fallback_fonts() -> Path | None:
     return folder if (folder / "LiberationSans-Regular.ttf").is_file() else None
 
 
+# macOS has /usr/bin/java even without Java: a small program that only says "Unable to locate a Java Runtime".
+# /usr/libexec/java_home says whether a real Java is installed, without opening the "install Java" window that
+# running the stub can open (1.1.8: the stub was taken for Java, so the helper download failed on Macs without Java).
+MAC_JAVA_STUB = Path("/usr/bin/java")
+MAC_JAVA_HOME_TOOL = Path("/usr/libexec/java_home")
+_MAC_JAVA_FOUND: dict[str, bool] = {}
+
+
+def _is_mac() -> bool:
+    return platform.system() == "Darwin"
+
+
+def _mac_java_installed() -> bool:
+    """Whether macOS knows a real Java runtime (asked once per run of the program)."""
+    if "answer" not in _MAC_JAVA_FOUND:
+        try:
+            completed = subprocess.run([str(MAC_JAVA_HOME_TOOL)], capture_output=True, text=True, timeout=20)
+            said = (completed.stdout or "") + (completed.stderr or "")
+            _MAC_JAVA_FOUND["answer"] = completed.returncode == 0 and "Unable to locate" not in said \
+                and bool(completed.stdout.strip())
+        except (OSError, subprocess.SubprocessError):
+            _MAC_JAVA_FOUND["answer"] = False
+    return _MAC_JAVA_FOUND["answer"]
+
+
+def _is_mac_stub_without_java(path: Path) -> bool:
+    if not _is_mac():
+        return False
+    try:
+        is_stub = path.resolve() == MAC_JAVA_STUB.resolve()
+    except OSError:
+        is_stub = False
+    return is_stub and not _mac_java_installed()
+
+
 def find_java() -> Path | None:
-    """The Java runtime: the one installed by PDFAccessGuru, else JAVA_HOME, else the PATH."""
+    """The Java runtime: the one installed by PDFAccessGuru, else JAVA_HOME, else the PATH (not the macOS stub
+    that is there without Java: then None, so the helper download installs Java)."""
     executable = "java.exe" if _is_windows() else "java"
     candidates = [managed_java_home() / "bin" / executable]
     if os.environ.get("JAVA_HOME"):
@@ -66,7 +102,9 @@ def find_java() -> Path | None:
         if candidate.is_file():
             return candidate
     found = shutil.which("java")
-    return Path(found) if found else None
+    if not found or _is_mac_stub_without_java(Path(found)):
+        return None
+    return Path(found)
 
 
 def find_verapdf() -> Path | None:

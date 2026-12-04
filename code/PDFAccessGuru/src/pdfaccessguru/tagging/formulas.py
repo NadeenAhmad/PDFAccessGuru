@@ -58,6 +58,33 @@ _SIGNS = {
 }
 _WORDS = {**_GREEK, **_SIGNS}
 _ACCENTS = {"\u0302": " hat ", "\u0303": " tilde ", "\u0304": " bar ", "\u0305": " bar ", "\u0307": " dot "}
+
+# 1.1.8: German documents get the spoken form in German (the description follows the document's language).
+_GERMAN = {
+    **{char: "großes " + name.split()[-1].capitalize() if name.startswith("capital ") else name
+       for char, name in _GREEK.items()},
+    "∑": "Summe von", "∏": "Produkt von", "∫": "Integral von", "∮": "Kurvenintegral von", "√": "Wurzel aus",
+    "∂": "partiell", "∇": "Nabla", "∞": "unendlich", "≤": "kleiner gleich", "≥": "größer gleich",
+    "⩽": "kleiner gleich", "⩾": "größer gleich", "≠": "ungleich", "≈": "ungefähr gleich", "≃": "ungefähr gleich",
+    "≅": "kongruent zu", "≡": "äquivalent zu", "∼": "ähnlich zu", "∝": "proportional zu", "±": "plus minus",
+    "∓": "minus plus", "×": "mal", "·": "mal", "⋅": "mal", "∗": "Stern", "÷": "geteilt durch", "−": "minus",
+    "+": "plus", "=": "gleich", "<": "kleiner als", ">": "größer als", "≪": "viel kleiner als",
+    "≫": "viel größer als", "→": "gegen", "←": "von", "↦": "wird abgebildet auf", "⇒": "daraus folgt",
+    "⇐": "folgt aus", "⇔": "genau dann, wenn", "↔": "genau dann, wenn", "∈": "Element von",
+    "∉": "nicht Element von", "⊂": "Teilmenge von", "⊆": "Teilmenge oder gleich", "⊃": "Obermenge von",
+    "⊇": "Obermenge oder gleich", "∪": "vereinigt mit", "∩": "geschnitten mit", "∀": "für alle",
+    "∃": "es gibt", "¬": "nicht", "∧": "und", "∨": "oder", "∘": "verknüpft mit", "⊗": "Tensorprodukt",
+    "⊕": "direkte Summe", "′": "Strich", "″": "zwei Strich", "‖": "Norm", "∅": "leere Menge", "ℝ": "R",
+    "ℕ": "N", "ℤ": "Z", "ℚ": "Q", "ℂ": "C", "°": "Grad", "…": "Punkte", "⋯": "Punkte", "⋮": "Punkte",
+    "ˆ": "Dach", "¯": "quer", "˜": "Tilde", "/": "durch",
+}
+_GERMAN_ACCENTS = {"\u0302": " Dach ", "\u0303": " Tilde ", "\u0304": " quer ", "\u0305": " quer ", "\u0307": " Punkt "}
+_PHRASES = {
+    "en": {"equation": "Equation", "equations": "Equations", "and": "and", "power": "to the power of",
+           "sub": "sub", "minus": "minus"},
+    "de": {"equation": "Gleichung", "equations": "Gleichungen", "and": "und", "power": "hoch",
+           "sub": "Index", "minus": "minus"},
+}
 _POWER = re.compile(r"\^\s*(\{[^{}]*\}|\S)")
 _INDEX = re.compile(r"_\s*(\{[^{}]*\}|\S)")
 _NUMBER = re.compile(r"(?:^|(?<=[\s,.;:]))\(\s*([A-Za-z]?\d{1,3}(?:\.\d{1,3})*[a-z]?)\s*\)(?=\s|[.,;]|[^\W\d_]|$)")
@@ -65,35 +92,37 @@ _UNKNOWN_GLYPH = re.compile(r"\(cid:\d+\)")      # a sign without a known charac
 _MAX_SPOKEN = 300
 
 
-def formula_spoken_text(text: str) -> str:
+def formula_spoken_text(text: str, language: str = "en") -> str:
     """
     A short spoken form of a formula's text for screen readers, without an AI: Greek letters by
     name, signs as words (sum of, square root of, less than or equal to ...), "^2" as "to the
     power of 2", "x_i" as "x sub i", and the equation number first ("Equation 3: ..."). Fractions
     and the layout of large formulas cannot be recovered from the text, so the result is the
     formula read from left to right; an AI (or the author) can improve it. Returns "" if the
-    text holds nothing to read.
+    text holds nothing to read. language: "de" for German words (1.1.8), else English.
     """
+    german = language == "de"
+    words, accents, said = (_GERMAN, _GERMAN_ACCENTS, _PHRASES["de"]) if german else (_WORDS, _ACCENTS, _PHRASES["en"])
     text = _UNKNOWN_GLYPH.sub(" ", text or "")
     text = unicodedata.normalize("NFKC", text)              # mathematical italic letters -> plain letters
-    text = "".join(_ACCENTS.get(char, char) for char in text
+    text = "".join(accents.get(char, char) for char in text
                    if (unicodedata.category(char)[0] != "C" or char in " \t\n") and not "\u239b" <= char <= "\u23b3")
     text = " ".join(text.split())
     prefix = ""
     numbers = _NUMBER.findall(text)
     if numbers and len(text) > 6:                       # "(3)" alone, or with the formula
-        prefix = f"Equation {numbers[0]}: " if len(numbers) == 1 else \
-            f"Equations {', '.join(numbers[:-1])} and {numbers[-1]}: "
+        prefix = f"{said['equation']} {numbers[0]}: " if len(numbers) == 1 else \
+            f"{said['equations']} {', '.join(numbers[:-1])} {said['and']} {numbers[-1]}: "
         text = _NUMBER.sub(" ", text)
     text = text.strip(" ,.;")
-    text = _POWER.sub(lambda match: " to the power of " + match.group(1).strip("{}") + " ", text)
-    text = _INDEX.sub(lambda match: " sub " + match.group(1).strip("{}") + " ", text)
+    text = _POWER.sub(lambda match: f" {said['power']} " + match.group(1).strip("{}") + " ", text)
+    text = _INDEX.sub(lambda match: f" {said['sub']} " + match.group(1).strip("{}") + " ", text)
     spoken = []
     for index, char in enumerate(text):
         if char == "-" and 0 < index < len(text) - 1 and (text[index - 1] == " " or text[index + 1] == " "):
-            spoken.append(" minus ")                    # a minus sign, not a hyphen in a word
-        elif char in _WORDS:
-            spoken.append(f" {_WORDS[char]} ")
+            spoken.append(f" {said['minus']} ")         # a minus sign, not a hyphen in a word
+        elif char in words:
+            spoken.append(f" {words[char]} ")
         else:
             spoken.append(char)
     result = " ".join("".join(spoken).split())

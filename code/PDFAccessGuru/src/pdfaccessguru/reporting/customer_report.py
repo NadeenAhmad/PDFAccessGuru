@@ -535,15 +535,21 @@ def _ai_section(report: dict[str, Any], language: str = "en") -> list[str]:
 
     messages = _all_messages(report)
     status = next((m for m in messages if m.startswith("Texts such as picture descriptions are written by")
-                   or m.startswith("No AI model is used")), None)
+                   or m.startswith("No AI model is used") or m.startswith("The online AI was not used")), None)
+    # 1.1.8: the online AI stopped during the run, and which texts simple rules wrote instead of the AI
+    later = list(dict.fromkeys(m for m in messages if m.startswith("The online AI stopped working")
+                               or m.startswith("Written with simple rules instead of the AI: ")))
     notes = list(dict.fromkeys(m[len("Without AI: "):] for m in messages if m.startswith("Without AI: ")))
-    if status is None and not notes:
+    if status is None and not notes and not later:
         return []
     if language == "de":
         status = translate_note(status) if status else status
+        later = [translate_note(line) for line in later]
         notes = [translate_note(note) for note in notes]
     lines = [f"## {_t(language, 'ai_title')}", ""]
     if status:
         lines += [status, ""]
+    for line in later:
+        lines += [line, ""]
     lines += [f"- {note}" for note in notes]
     return lines + ([""] if notes else [])

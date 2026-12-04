@@ -193,15 +193,18 @@ def _annotation_context(document, number: int, annotation, target) -> str:
     if annotation.get("/Subtype") == Name.Widget:
         name = target.get("/T")
         return f"Field name: {name}" if name is not None else ""
+    from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.links import link_text_and_sentence
+
     parts = []
     rect = annotation.get("/Rect")
     if isinstance(rect, Array) and len(rect) == 4:
-        page = document[number - 1]
-        x0, y0, x1, y1 = (float(v) for v in rect)
-        area = fitz.Rect(x0, y0, x1, y1) * page.transformation_matrix
-        visible = " ".join(page.get_textbox(area.normalize()).split())
-        if visible:
-            parts.append(f"Text on the page: {visible[:_MAX_CONTEXT].rstrip(' .')}")
+        # 1.1.8: whole words inside the link area, and the sentence the link stands in (see links.py)
+        visible, sentence = link_text_and_sentence(document[number - 1], annotation)
+        shown = sentence or visible
+        if shown:
+            if len(shown) > _MAX_CONTEXT:
+                shown = shown[:_MAX_CONTEXT].rsplit(" ", 1)[0]
+            parts.append(f"Text on the page: {shown.rstrip(' .')}")
     action = annotation.get("/A")
     if isinstance(action, Dictionary) and action.get("/URI") is not None:
         parts.append(f"Goes to: {str(action.URI)[:_MAX_CONTEXT]}")
@@ -277,6 +280,8 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
                 continue
             if str(obj.get("/" + field) or "") != text:
                 obj["/" + field] = pikepdf.String(text)
+                if field == "Alt":
+                    _follow_language(pdf, obj, text)
                 changed += 1
         if changed:
             temporary = fixed.with_name(fixed.name + ".saving")
@@ -284,6 +289,24 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
     if changed:
         os.replace(temporary, fixed)
     return changed
+
+
+def _follow_language(pdf: pikepdf.Pdf, element: Dictionary, text: str) -> None:
+    """
+    1.1.8: a picture whose description is in another language than the document has its own /Lang. When a person
+    rewrites the description, that language follows the new text if it is recognised reliably: back to the
+    document's language (the element's own /Lang is removed), or another language (set). Otherwise nothing changes.
+    """
+    from pdfaccessguru.pipeline.text_language import nearby_language, primary
+
+    own = primary(element.get("/Lang"))
+    written = nearby_language(text) if own else None          # only elements with their own language
+    if not written or written == own:
+        return
+    if written == primary(pdf.Root.get("/Lang")):
+        del element["/Lang"]
+    else:
+        element["/Lang"] = pikepdf.String(written)
 
 
 # ---------------------------------------------------------------- what was hidden as decoration

@@ -41,6 +41,7 @@ class _FigureCorrectionCache:
     page_text_by_index: dict[int, str | None]
     alt_text_by_request: dict[str, str]
     abbreviations: list[str] | None = None
+    words_by_index: dict | None = None        # 1.1.8: the words of each page with their places, read once
 
     def __del__(self) -> None:
         """Release the cached pdfplumber document when its pikepdf owner is gone."""
@@ -63,6 +64,7 @@ class _RenderedFigure:
     crop_bbox: tuple[float, float, float, float]
     page_text: str | None
     pdf: Pdf | None = None
+    nearby_text: str | None = None      # 1.1.8: the page's text outside the picture (its language decides)
 
 
 @corrector("figure-structure-alternate-description-missing")
@@ -94,7 +96,10 @@ def correct_figure_structure_alternate_description_missing(
     correction_started = time.perf_counter()
     rendered_figure = _render_figure(pdf, figure, detected_violation)
     render_finished = time.perf_counter()
-    context_json = _render_figure_context(pdf, figure, rendered_figure, role_map)
+    from pdfaccessguru.pipeline.text_language import mark_language, text_language
+    # 1.1.8: the element's language, else that of the text around the picture, else the document's; never the app's
+    language = text_language(pdf, figure, nearby=rendered_figure.nearby_text)
+    context_json = _render_figure_context(pdf, figure, rendered_figure, role_map, language)
     if len(context_json) > _MAX_CONTEXT_LENGTH:
         raise _correction_error(
             detected_violation, "Figure context is too large for the LLM"
@@ -106,22 +111,22 @@ def correct_figure_structure_alternate_description_missing(
     cache_hit = validated_alt_text is not None
     written_by_ai = True
     if validated_alt_text is None:
-        validated_alt_text = _alt_text_from_ai(context_json, rendered_figure, detected_violation)
+        validated_alt_text = _alt_text_from_ai(context_json, rendered_figure, detected_violation, language)
         if validated_alt_text is not None:
             cache.alt_text_by_request[request_key] = validated_alt_text
     if validated_alt_text is None:
         # No AI (or it failed): caption, text in the picture, OCR, else "Picture" (Phase 4)
-        from pdfaccessguru.LLM.fallback import ai_available, note_fallback
+        from pdfaccessguru.LLM.fallback import wrote_with_rules
         from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.pictures import describe_picture
 
         validated_alt_text, source = describe_picture(
-            pdf, figure, rendered_figure.image.image_data, rendered_figure.page_text)
+            pdf, figure, rendered_figure.image.image_data, rendered_figure.page_text, language)
         written_by_ai = False
-        if not ai_available():
-            note_fallback("alt_text")
+        wrote_with_rules("alt_text")       # 1.1.8: also counted when an AI was set up but gave no usable answer
 
     # Write only after image extraction and text generation succeeded.
     figure["/Alt"] = String(validated_alt_text)
+    mark_language(pdf, figure, language)     # 1.1.8: another language than the document's: screen readers know it
     how = "by an AI model" if written_by_ai else "from the text around the picture (no AI)"
     report_review(
         f"This picture description was written {how}: '{validated_alt_text}'. Please check it.",
@@ -137,26 +142,45 @@ def correct_figure_structure_alternate_description_missing(
     )
 
 
-def _alt_text_from_ai(context_json: str, rendered_figure, detected_violation) -> str | None:
-    """The AI's description, or None if no AI is set up or its answer is not usable."""
+def _alt_text_from_ai(context_json: str, rendered_figure, detected_violation, language: str | None = None) -> str | None:
+    """
+    The AI's description, or None if no AI is set up or its answer is not usable. 1.1.8: an answer that is
+    clearly in another language than the document's is asked for once more (the first answer is kept if the
+    second one is not better: recognising the language of a short text can be wrong).
+    """
     from pdfaccessguru.LLM.fallback import ai_available
     from pdfaccessguru.exceptions.llm_exceptions.open_router_connection_failed_exception import (
         OpenRouterConnectionFailedException,
     )
+    from pdfaccessguru.pipeline.text_language import answer_in_language
     if not ai_available():
         return None
     try:
         abbreviations = _document_abbreviations(rendered_figure.pdf) if rendered_figure.pdf is not None else None
-        alt_text = generate_figure_alt_text(context_json, rendered_figure.image, abbreviations)
-        return _validate_alt_text(alt_text, detected_violation)
+        alt_text = _validate_alt_text(
+            generate_figure_alt_text(context_json, rendered_figure.image, abbreviations, language), detected_violation)
     except (OpenRouterConnectionFailedException, CouldNotCorrectDetectedViolationException):
         return None
+    if language and not answer_in_language(alt_text, language):
+        try:
+            again = _validate_alt_text(generate_figure_alt_text(context_json, rendered_figure.image, abbreviations,
+                                                                language, again=True), detected_violation)
+        except (OpenRouterConnectionFailedException, CouldNotCorrectDetectedViolationException):
+            again = None
+        if again is not None and answer_in_language(again, language):
+            return again
+    return alt_text
 
 
-def generate_figure_alt_text(context_json: str, figure_image: Image, abbreviations: list[str] | None = None) -> str:
-    """Ask a vision-capable LLM for a concise, meaningful alternative text."""
+def generate_figure_alt_text(context_json: str, figure_image: Image, abbreviations: list[str] | None = None,
+                             language: str | None = None, again: bool = False) -> str:
+    """Ask a vision-capable LLM for a concise, meaningful alternative text (1.1.8: in the given language)."""
     provider = OpenRouterBaseProvider()
-    system_prompt, user_prompt = build_prompt_generate_figure_alt_text(context_json, abbreviations)
+    system_prompt, user_prompt = build_prompt_generate_figure_alt_text(context_json, abbreviations, language)
+    if again and language:
+        from pdfaccessguru.pipeline.text_language import language_name
+        user_prompt += (f"\nYour last answer was not in {language_name(language)}. "
+                        f"Write the alt text in {language_name(language)} only.")
     try:
         response = provider.send_message_with_image(
             system_prompt,
@@ -184,12 +208,14 @@ def generate_figure_alt_text(context_json: str, figure_image: Image, abbreviatio
     return alt_text
 
 
-def build_prompt_generate_figure_alt_text(context_json: str, abbreviations: list[str] | None = None) -> tuple[str, str]:
+def build_prompt_generate_figure_alt_text(context_json: str, abbreviations: list[str] | None = None,
+                                          language: str | None = None) -> tuple[str, str]:
     """Build the vision prompt while keeping PDF-derived data in the user role (1.1: the chosen level of detail
-    and the abbreviations the document defines, see LLM/descriptions.py)."""
+    and the abbreviations the document defines, see LLM/descriptions.py; 1.1.8: the language to write in)."""
     from pdfaccessguru.LLM import descriptions
 
-    return descriptions.system_prompt(), descriptions.user_prompt(context_json, abbreviations)
+    return (descriptions.system_prompt(language=language),
+            descriptions.user_prompt(context_json, abbreviations, language))
 
 
 def _render_figure(
@@ -218,6 +244,18 @@ def _render_figure(
         raise _correction_error(
             detected_violation, "could not render the Figure"
         ) from exception
+    try:                                      # 1.1.8: words inside the picture (chart labels) do not count
+        if cache.words_by_index is None:
+            cache.words_by_index = {}
+        if page_index not in cache.words_by_index:
+            cache.words_by_index[page_index] = page.extract_words()
+        x0, top, x1, bottom = crop_bbox
+        nearby_text = " ".join(
+            word["text"] for word in cache.words_by_index[page_index]
+            if not (x0 <= (word["x0"] + word["x1"]) / 2 <= x1 and top <= (word["top"] + word["bottom"]) / 2 <= bottom)
+        ) or None
+    except Exception:
+        nearby_text = page_text
 
     return _RenderedFigure(
         image=Image(png.getvalue()),
@@ -225,6 +263,7 @@ def _render_figure(
         crop_bbox=crop_bbox,
         page_text=page_text or None,
         pdf=pdf,
+        nearby_text=nearby_text,
     )
 
 
@@ -424,14 +463,20 @@ def _render_figure_context(
     figure: Dictionary,
     rendered_figure: _RenderedFigure,
     role_map: Dictionary | None,
+    language: str | None = None,
 ) -> str:
-    """Serialize the Figure structure element and nearby document information."""
+    """Serialize the Figure structure element and nearby document information. 1.1.8: the language is the one
+    the description must be written in (the element's, else the document's as its text shows)."""
     parent = figure.get("/P")
     parent_dict = parent if isinstance(parent, Dictionary) else None
-    language = _inherited_text_value(figure, "/Lang")
+    tag = _inherited_text_value(figure, "/Lang")
     document_root = pdf.Root
-    if language is None and isinstance(document_root, Dictionary):
-        language = _inherited_text_value(document_root, "/Lang")
+    if tag is None and isinstance(document_root, Dictionary):
+        tag = _inherited_text_value(document_root, "/Lang")
+    if language is None:
+        language = tag
+    elif tag and tag.split("-")[0].lower() == language:
+        language = tag                                   # the same language with its region ("en-US")
     serializable = {
         "figure": {
             "tag": str(_resolve_role(figure.get("/S"), role_map)),

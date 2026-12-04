@@ -45,6 +45,12 @@ Please analyze the full page image, locate the formula, and generate its screen-
     return system_prompt, user_text
 
 
+_FORMULA_WORDS = {
+    "en": {"language": "en", "near": "Mathematical formula near", "formula": "Mathematical formula expression"},
+    "de": {"language": "de", "near": "Mathematische Formel bei", "formula": "Mathematische Formel"},
+}
+
+
 @corrector("formula-structure-no-alternative-description")
 def correct_formula_structure_no_alternative_description(detected_violation: DetectedViolation, pdf: Pdf) -> None:
     """
@@ -122,12 +128,15 @@ def correct_formula_structure_no_alternative_description(detected_violation: Det
     # 3. Multi-stage LLM / Fallback sequence
     has_bbox = bbox is not None
     system_prompt, user_text = build_prompt_multimodal_formula(has_bbox, page_text_context)
-    from pdfaccessguru.LLM.fallback import ai_available, note_fallback
+    # 1.1.8: the description is written in the document's language (never the app's)
+    from pdfaccessguru.pipeline.text_language import instruction, rule_language, text_language
+    language = text_language(pdf, affected_element)
+    system_prompt = system_prompt.rstrip() + "\n" + instruction(language, "the description")
+    words = _FORMULA_WORDS[rule_language(pdf, affected_element)]
+    from pdfaccessguru.LLM.fallback import ai_available, wrote_with_rules
     use_ai = ai_available()
     provider = OpenRouterBaseProvider()
     generated_alt_text = None
-    if not use_ai:
-        note_fallback("formula")
 
     # Attempt 1: Vision LLM call
     if use_ai and raw_png_bytes:
@@ -148,16 +157,18 @@ def correct_formula_structure_no_alternative_description(detected_violation: Det
     from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.structure_repair.layout import Layout
     from pdfaccessguru.tagging.formulas import formula_spoken_text
     own_text = " ".join((Layout(pdf).text(affected_element) or "").split())[:200]
-    spoken_text = formula_spoken_text(own_text) if len(own_text) >= 2 else ""
+    spoken_text = formula_spoken_text(own_text, words["language"]) if len(own_text) >= 2 else ""
+    if not (generated_alt_text and generated_alt_text.strip()):
+        wrote_with_rules("formula")         # 1.1.8: counted also when the AI gave no usable answer
     if generated_alt_text and len(generated_alt_text.strip()) > 0:
         clean_text = generated_alt_text.strip().replace("`", "").replace('"', '').replace("'", "")
     elif spoken_text:
         clean_text = spoken_text                            # the formula's own text, read aloud
     elif page_text_context:
         first_words = " ".join(page_text_context.split()[:5])
-        clean_text = f"Mathematical formula near: '{first_words}...'"
+        clean_text = f"{words['near']}: '{first_words}...'"
     else:
-        clean_text = "Mathematical formula expression"
+        clean_text = words["formula"]
 
     # 4. Inject description directly into structural element
     affected_element["/Alt"] = pikepdf.String(clean_text)

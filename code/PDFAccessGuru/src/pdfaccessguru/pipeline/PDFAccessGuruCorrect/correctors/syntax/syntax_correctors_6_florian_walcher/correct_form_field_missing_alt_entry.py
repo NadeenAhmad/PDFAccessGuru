@@ -11,14 +11,26 @@ from pdfaccessguru.LLM.providers.openrouter_provider import OpenRouterBaseProvid
 from pdfaccessguru.pipeline.reporting.writer import report_review
 
 
-def build_prompt_form_field_tu(field_type_str: str, partial_name: str, page_text: str) -> tuple[str, str]:
+def build_prompt_form_field_tu(field_type_str: str, partial_name: str, page_text: str,
+                               language: str | None = None) -> tuple[str, str]:
     system_prompt = """
 You are an expert PDF accessibility corrector (PDF/UA).
 Generate a clear screen-reader label for a form field (e.g., "First Name field", "Signature box").
 Return ONLY the raw label string (1 to 6 words).
 """
+    if language:                                  # 1.1.8: the document's language, never the app's
+        from pdfaccessguru.pipeline.text_language import instruction
+        system_prompt = system_prompt.rstrip() + "\n" + instruction(language, "the label") + "\n"
     user_text = f"Field Type: {field_type_str}\nName: {partial_name}\nContext: {page_text[:1000]}"
     return system_prompt, user_text
+
+
+_FIELD_WORDS = {
+    "en": {"/Tx": "Text Input", "/Btn": "Button", "/Ch": "Dropdown Menu", "/Sig": "Digital Signature",
+           "field": "Form Field", "interactive": "Interactive {kind}"},
+    "de": {"/Tx": "Textfeld", "/Btn": "Schaltfläche", "/Ch": "Auswahlliste", "/Sig": "Digitale Signatur",
+           "field": "Formularfeld", "interactive": "{kind}"},
+}
 
 
 @corrector("form-field-missing-alt-entry")
@@ -34,15 +46,12 @@ def correct_form_field_missing_alt_entry(detected_violation: DetectedViolation, 
 
     partial_name = str(affected_element.get("/T", ""))
     ft_key = str(affected_element.get("/FT", ""))
-    field_type_map = {
-        "/Tx": "Text Input",
-        "/Btn": "Button",
-        "/Ch": "Dropdown Menu",
-        "/Sig": "Digital Signature"
-    }
-    field_type_str = field_type_map.get(ft_key, "Form Field")
+    from pdfaccessguru.pipeline.text_language import rule_language, text_language
+    language = text_language(pdf, affected_element)
+    words = _FIELD_WORDS[rule_language(pdf, affected_element)]
+    field_type_str = words.get(ft_key, words["field"])
 
-    from pdfaccessguru.LLM.fallback import ai_available, note_fallback
+    from pdfaccessguru.LLM.fallback import ai_available, wrote_with_rules
     use_ai = ai_available()
     clean_page_text = ""
     try:
@@ -61,12 +70,13 @@ def correct_form_field_missing_alt_entry(detected_violation: DetectedViolation, 
     generated_tu = None
     if use_ai:
         try:
-            system_prompt, user_text = build_prompt_form_field_tu(field_type_str, partial_name, clean_page_text)
+            system_prompt, user_text = build_prompt_form_field_tu(_FIELD_WORDS["en"].get(ft_key, "Form Field"),
+                                                                  partial_name, clean_page_text, language)
             generated_tu = OpenRouterBaseProvider().send_message(system_prompt, user_text)
         except Exception:
             generated_tu = None
-    else:
-        note_fallback("form_field")
+    if not (generated_tu and generated_tu.strip()):
+        wrote_with_rules("form_field")      # 1.1.8: counted also when the AI gave no usable answer
 
     readable_name = _readable_field_name(partial_name)
     if generated_tu and len(generated_tu.strip()) > 0:
@@ -74,7 +84,7 @@ def correct_form_field_missing_alt_entry(detected_violation: DetectedViolation, 
     elif readable_name:
         clean_tu = f"{field_type_str}: {readable_name}"
     else:
-        clean_tu = f"Interactive {field_type_str}"
+        clean_tu = words["interactive"].format(kind=field_type_str)
 
     affected_element["/TU"] = pikepdf.String(clean_tu)
     report_review(f"Form field description was generated automatically: '{clean_tu}'. Please check it.")

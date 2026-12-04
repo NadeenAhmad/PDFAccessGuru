@@ -92,6 +92,8 @@ class Job:
     error: str = ""
     cancel: threading.Event = field(default_factory=threading.Event)
     files: dict[str, Path] = field(default_factory=dict)
+    ai_problem: object = None            # 1.1.8: why the online AI stopped (client.KeyCheck), shown on the pages
+    ai_problem_when: str = ""            # "start" (not used at all) or "during" (stopped during the run)
 
 
 class App:
@@ -208,10 +210,14 @@ class App:
             def progress(text: str, fraction: float, index=index, result=result) -> None:
                 prefix = t["file_n_of"].format(n=index + 1, total=count, name=result.name) + ": " if count > 1 else ""
                 job.text, job.fraction = prefix + text, (index + fraction) / count
+                if job.ai_problem is None and ai == "cloud":       # 1.1.8: said at once, not only in the report
+                    self._note_ai_problem(job)
 
             try:
                 self._fix_one(job, index + 1, result, options, progress)
                 result.state = "done"
+                if job.ai_problem is None and ai == "cloud":
+                    self._note_ai_problem(job)
             except InterruptedError:
                 result.state = "stopped"
             except Exception as error:                     # shown to the user in plain words
@@ -227,6 +233,13 @@ class App:
         else:
             job.state = "stopped"
         job.fraction, job.text = 1.0, ""
+
+    @staticmethod
+    def _note_ai_problem(job: Job) -> None:
+        from pdfaccessguru.LLM.client import problem
+        from pdfaccessguru.LLM.fallback import problem_when
+
+        job.ai_problem, job.ai_problem_when = problem(), problem_when() or "during"
 
     def _fix_one(self, job: Job, number: int, result: Result, options: dict[str, str], progress) -> None:
         from pdfaccessguru.pipeline.pipeline import run_pipeline
@@ -425,7 +438,7 @@ class App:
 {alert}
 {notices}
 {f'<div class="status" role="status">{t["busy"]}</div>' if busy and not tools_needed else ''}
-<form method="post" action="/{self.token}/start" enctype="multipart/form-data">
+<form method="post" action="/{self.token}/start" enctype="multipart/form-data" id="start-form">
 <input type="hidden" name="language_ui" value="{language}">
 <fieldset class="card" id="tour-1"><legend><h2><span class="num" aria-hidden="true">1</span>{t['file_legend'][3:]}</h2></legend>
   <div class="drop">
@@ -450,18 +463,50 @@ class App:
   <p class="help" id="password-help">{t['password_help']}</p>
   <input type="password" id="password" name="password" autocomplete="off" aria-describedby="password-help">
 </fieldset>
-<div class="actions" id="tour-6"><button type="submit" class="big" id="start-button"{' disabled aria-describedby="start-reason"' if busy else ''}>{t['start']} <span aria-hidden="true">→</span></button>
-{f'<p class="help start-reason" id="start-reason">{html.escape(reason)}</p>' if busy else ''}</div>
+<div class="actions" id="tour-6"><div class="alert" role="alert" id="start-problem" hidden></div>
+<button type="submit" class="big" id="start-button"{' disabled aria-describedby="start-reason"' if busy else ''}>{t['start']} <span aria-hidden="true">→</span></button>
+{f'<p class="help start-reason" id="start-reason">{html.escape(reason)}</p>' if busy else ''}<p class="help" role="status" id="start-checking"></p></div>
 </form>
 <form id="key-form" method="post" action="/{self.token}/key?lang={language}"></form>
 <form id="key-remove-form" method="post" action="/{self.token}/key-remove?lang={language}"></form>
 <form method="post" action="/{self.token}/quit"><p><button type="submit" class="secondary">{t['quit']}</button></p></form>
+{self._key_check_script(language)}
 """
         nav = (f'<nav aria-label="{t["lang_nav"]}"><a href="/{self.token}/?lang={other}" lang="{other}">'
                f'{"Deutsch" if other == "de" else "English"}</a></nav>')
         tools = "running" if self.tools_state == "running" else "needed" if tools_needed else ""
         body += tour(language, self.token, auto=not tour_seen(), tools=tools)
         return page(language, t["title"], body, watch, token=self.token, nav=nav)
+
+    def _key_check_script(self, language: str) -> str:
+        """
+        1.1.8: before a run with the online AI, the page asks the service (through the app, free) whether it accepts
+        the saved API key and has credit. If not, it says why and what to do right above the start button, and the
+        chosen files stay chosen. If the check cannot be made, the run starts as before (the run checks again).
+        Without JavaScript the app checks when the form arrives.
+        """
+        data = json.dumps({"url": f"/{self.token}/key-check?lang={language}",
+                           "checking": TEXT[language]["key_checking"]})
+        return """<script>
+(function () {
+  var d = %s, form = document.getElementById("start-form"), problem = document.getElementById("start-problem");
+  if (!form || !window.fetch) return;
+  var checked = false;
+  form.addEventListener("submit", function (event) {
+    var cloud = document.getElementById("ai-cloud");
+    if (checked || !cloud || !cloud.checked) return;
+    event.preventDefault();
+    var button = document.getElementById("start-button"), checking = document.getElementById("start-checking");
+    button.disabled = true; problem.hidden = true; checking.textContent = d.checking;
+    fetch(d.url, {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (answer) {
+      button.disabled = false; checking.textContent = "";
+      if (answer.ok) { checked = true; form.requestSubmit ? form.requestSubmit(button) : form.submit(); return; }
+      problem.textContent = answer.message; problem.hidden = false;
+      problem.scrollIntoView({block: "center"});
+    }).catch(function () { button.disabled = false; checking.textContent = ""; checked = true; form.submit(); });
+  });
+})();
+</script>""" % data
 
     def _tools_watch(self, t: dict) -> str:
         """
@@ -599,11 +644,14 @@ class App:
         return remembered("online_model") or default_online
 
     @staticmethod
-    def _key_part(t: dict, service: str) -> tuple[str, str]:
-        """What section 2 says about the API key, and the field to paste it (or the button to remove it)."""
+    def _key_part(t: dict, service: str, warning: str = "") -> tuple[str, str]:
+        """What section 2 says about the API key, and the field to paste it (or the button to remove it).
+        warning (1.1.8): what the service said about a key just saved (credit used up, not reachable)."""
         from pdfaccessguru.utils.environment_variables import api_key_end
 
         said = '<p class="visually-hidden" id="key-said" tabindex="-1" role="status"></p>'
+        if warning:
+            said += f'<p class="alert" id="key-warning">{html.escape(warning)}</p>'
         if service:
             return (t["ai_key_found"].format(name=service, end=api_key_end()),
                     f'{said}<p><button type="submit" form="key-remove-form" class="secondary">{t["key_remove"]}</button></p>')
@@ -613,15 +661,29 @@ class App:
   <p class="alert" id="key-error" role="alert" hidden></p>
   <p><button type="submit" form="key-form" class="secondary">{t['key_save']}</button></p>"""
 
-    def key_answer(self, language: str, saved: bool) -> bytes:
+    def key_answer(self, language: str, saved: bool, warning: str = "") -> bytes:
         """The answer to "Save API key" / "Remove API key" for the page's script: the new text and field."""
         from pdfaccessguru.LLM.client import online_key_service
 
         t = TEXT[language]
         service = online_key_service()
-        state, part = self._key_part(t, service)
+        state, part = self._key_part(t, service, warning)
+        message = (t["key_saved"] if saved else t["key_removed"]) + (" " + warning if warning else "")
         return json.dumps({"ok": True, "state": state, "part": part, "model": self._online_model(service),
-                           "message": t["key_saved"] if saved else t["key_removed"]}).encode()
+                           "message": message}).encode()
+
+    def check_saved_key(self, language: str) -> str:
+        """
+        1.1.8: before a run with the online AI, ask the service (free) whether it accepts the saved API key and has
+        credit. Returns what to tell the person ("" if it is fine, or if the service could not say).
+        """
+        from pdfaccessguru.LLM import client
+        from pdfaccessguru.LLM.fallback import problem_message
+
+        provider = "openrouter" if os.environ.get("OPENROUTER_API_KEY") else "openai"
+        key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("OPENAI_API_KEY") or ""
+        check = client.check_key(provider, key, self._online_model(client.SERVICE_NAMES[provider]))
+        return "" if check.ok else problem_message(check, "before", language)
 
     def job_page(self, job: Job) -> bytes:
         t = TEXT[job.language]
@@ -634,6 +696,7 @@ class App:
 <div class="progress-head"><label for="bar">{t['progress_label']}</label><span id="percent" aria-hidden="true">{percent}%</span></div>
 <progress id="bar" max="100" value="{percent}">{percent}%</progress>
 <div class="status" role="status" aria-live="polite" id="status">{html.escape(job.text or '…')}</div>
+<div class="alert" role="alert" id="ai-problem"{'' if job.ai_problem else ' hidden'}>{html.escape(self._ai_problem_text(job, "during"))}</div>
 <form method="post" action="/{self.token}/job/{job.job_id}/cancel"><p><button type="submit" class="secondary">{t['cancel']}</button></p></form>
 <noscript><p><a href="">{t['progress_label']}: {percent}%</a></p></noscript>
 </section>
@@ -648,6 +711,8 @@ class App:
       document.getElementById("bar").value = percent;
       document.getElementById("percent").textContent = percent + "%";
       if (s.text && s.text !== last) {{ document.getElementById("status").textContent = s.text; last = s.text; }}
+      var problem = document.getElementById("ai-problem");
+      if (s.warning && problem.hidden) {{ problem.textContent = s.warning; problem.hidden = false; }}
       setTimeout(poll, 1500);
     }}).catch(function () {{ setTimeout(poll, 3000); }});
   }}
@@ -711,7 +776,18 @@ class App:
                  else f'<p class="badge warn"><span class="mark" aria-hidden="true">!</span>{t["badge_warn"]}</p>')
         numbers = ((t["n_fixed"], result.fixed), (t["n_open"], result.still_open), (t["n_check"], result.to_check))
         cells = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in numbers)
-        return f'{badge}<dl class="numbers">{cells}</dl>'
+        problem = (f'<div class="alert" role="alert" id="ai-problem">{html.escape(self._ai_problem_text(job, "after"))}</div>'
+                   if job.ai_problem else "")
+        return f'{badge}<dl class="numbers">{cells}</dl>{problem}'
+
+    @staticmethod
+    def _ai_problem_text(job: Job, when: str) -> str:
+        """1.1.8: why the online AI could not write the descriptions, and what to do, in the app's language."""
+        from pdfaccessguru.LLM.fallback import problem_message
+
+        if job.ai_problem is None:
+            return ""
+        return problem_message(job.ai_problem, job.ai_problem_when or "during", job.language)
 
     def _next_steps(self, job: Job, result: Result) -> str:
         """The review (the main next step, where texts can be corrected) and the reading order (view only) look and
@@ -1226,6 +1302,12 @@ def _handler(app: App):
                 from pdfaccessguru import __version__
                 self._send(200, json.dumps({"version": __version__}).encode(), "application/json")
                 return
+            if parts == ["key-check"]:                   # 1.1.8: the start page asks before a run with the online AI
+                from pdfaccessguru.LLM.client import online_key_service
+                language = self._language()
+                message = app.check_saved_key(language) if online_key_service() else TEXT[language]["key_needed"]
+                self._send(200, json.dumps({"ok": not message, "message": message}).encode(), "application/json")
+                return
             if parts == ["tools"]:                       # the start page asks whether the helper download finished
                 state = app.tools_state
                 ready = state != "running" and not app.tools_missing() and app.running_job() is None
@@ -1261,7 +1343,8 @@ def _handler(app: App):
                         self._send(200, data, "image/png")
                         return
                 if parts[2:] == ["status"]:
-                    data = {"state": job.state, "text": job.text, "fraction": job.fraction}
+                    data = {"state": job.state, "text": job.text, "fraction": job.fraction,
+                            "warning": app._ai_problem_text(job, "during") if job.ai_problem else ""}
                     self._send(200, json.dumps(data).encode(), "application/json")
                     return
                 if len(parts) >= 4 and parts[2] == "file":
@@ -1299,19 +1382,34 @@ def _handler(app: App):
                 language = "de" if parse_qs(urlparse(self.path).query).get("lang") == ["de"] else "en"
                 script = "application/json" in self.headers.get("Accept", "")     # the page's script: no reload
                 if parts == ["key"]:
+                    from pdfaccessguru.LLM import client
+                    from pdfaccessguru.LLM.fallback import problem_message
+                    from pdfaccessguru.utils.environment_variables import looks_like_api_key
+
                     length = min(int(self.headers.get("Content-Length", 0)), 4096)
                     fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
-                    try:
-                        save_api_key((fields.get("api_key") or [""])[0])
-                    except (ValueError, OSError):
+                    key = (fields.get("api_key") or [""])[0].strip()
+                    # 1.1.8: the service is asked (free) whether it accepts the key; a key it rejects is not saved
+                    check = client.check_key(client.provider_for_key(key), key) if looks_like_api_key(key) else None
+                    error = TEXT[language]["key_invalid"] if check is None else \
+                        problem_message(check, "before", language) if check.state == "key_rejected" else ""
+                    warning = problem_message(check, "before", language) if check is not None and not check.ok \
+                        and not error else ""
+                    if not error:
+                        try:
+                            save_api_key(key)
+                        except (ValueError, OSError):
+                            error = TEXT[language]["key_invalid"]
+                    if error:
                         if script:
-                            answer = {"ok": False, "message": TEXT[language]["key_invalid"]}
-                            self._send(400, json.dumps(answer).encode(), "application/json")
+                            self._send(400, json.dumps({"ok": False, "message": error}).encode(), "application/json")
                         else:
-                            self._send(400, app.form(language, TEXT[language]["key_invalid"], ai_choice="cloud"))
+                            self._send(400, app.form(language, error, ai_choice="cloud"))
                         return
                     if script:
-                        self._send(200, app.key_answer(language, saved=True), "application/json")
+                        self._send(200, app.key_answer(language, saved=True, warning=warning), "application/json")
+                    elif warning:
+                        self._send(200, app.form(language, warning, ai_choice="cloud"))
                     else:
                         self._redirect(f"/{app.token}/?lang={language}&ai=cloud#tour-2")
                     return
@@ -1380,6 +1478,10 @@ def _handler(app: App):
                 from pdfaccessguru.LLM.client import online_key_service
                 if not online_key_service():
                     self._send(400, app.form(language, TEXT[language]["key_needed"], ai_choice="cloud"))
+                    return
+                problem = app.check_saved_key(language)          # 1.1.8: a rejected or used-up key, before the run
+                if problem:
+                    self._send(400, app.form(language, problem, ai_choice="cloud"))
                     return
             not_pdf = [Path(name).name for name, data in uploads if not data.startswith(b"%PDF")]
             if not_pdf:

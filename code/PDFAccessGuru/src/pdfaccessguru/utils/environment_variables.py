@@ -51,13 +51,18 @@ def _write_env(lines: list[str]) -> None:
     temporary.replace(path)
 
 
+def looks_like_api_key(key: str) -> bool:
+    """Whether a pasted text has the form of an API key (letters, digits, - _ . only, 20 to 300 characters)."""
+    return bool(re.fullmatch(r"[A-Za-z0-9_\-.]{20,300}", key.strip()))
+
+
 def save_api_key(key: str) -> str:
     """
     Save an OpenRouter or OpenAI key in the user's settings file (replacing an earlier key) and use it right away.
     OpenRouter keys start with "sk-or-". Returns the variable name. Raises ValueError if it does not look like a key.
     """
     key = key.strip()
-    if not re.fullmatch(r"[A-Za-z0-9_\-.]{20,300}", key):
+    if not looks_like_api_key(key):
         raise ValueError("not a key")
     name = "OPENROUTER_API_KEY" if key.startswith("sk-or-") else "OPENAI_API_KEY"
     _write_env(_env_lines_without_keys() + [f"{name}={key}"])
