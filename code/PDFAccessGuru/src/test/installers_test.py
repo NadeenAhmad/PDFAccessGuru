@@ -146,3 +146,78 @@ def test_the_update_line_in_the_app_is_the_line_in_the_installer():
     assert INSTALL_LINE_WINDOWS in PS1
     assert INSTALL_LINE_UNIX in (INSTALLERS / "install.sh").read_text(encoding="utf-8")
     assert os.access(INSTALLERS / "install.sh", os.R_OK)
+
+
+# --- 1.1.8: the double-click installers, offered next to the one line ---------------------------------------------
+
+CMD = INSTALLERS / "Install PDFAccessGuru.cmd"
+COMMAND = INSTALLERS / "Install PDFAccessGuru.command"
+README = INSTALLERS.parents[2] / "README.md"
+
+
+def test_the_windows_double_click_file_runs_the_same_line_and_keeps_its_window_open():
+    from pdfaccessguru.updates import INSTALL_LINE_WINDOWS
+
+    data = CMD.read_bytes()
+    assert data.isascii() and b"\r\n" in data and b"\n" not in data.replace(b"\r\n", b"")   # Windows line endings only
+    lines = data.decode("ascii").split("\r\n")
+    assert lines[0] == "@echo off"
+    commands = [line for line in lines if line and not line.lower().startswith("rem")]
+    assert INSTALL_LINE_WINDOWS in commands                    # exactly the line from the README, nothing else installs
+    after = commands[commands.index(INSTALL_LINE_WINDOWS) + 1:]
+    assert after[0] == 'set "result=%errorlevel%"'            # the installer's own result is kept ...
+    assert "pause" in after and after[-1] == "exit /b %result%"   # ... the window waits for a key, then reports it
+    assert all("|" not in line for line in lines if line.lower().startswith("rem"))
+    assert not any(line.startswith(("if ", "(")) and line.count("(") != line.count(")") for line in commands)
+
+
+@pytestmark_unix
+def test_the_mac_double_click_file_runs_install_sh_and_waits_before_the_window_closes(tmp_path):
+    from pdfaccessguru.updates import INSTALL_LINE_UNIX
+
+    assert os.access(COMMAND, os.X_OK) and COMMAND.read_text(encoding="utf-8").startswith("#!/bin/sh\n")
+    url = INSTALL_LINE_UNIX.split()[2]
+    assert f'url="{url}"' in COMMAND.read_text(encoding="utf-8")
+    fake = tmp_path / "fake"
+    fake.mkdir()
+    installer = '#!/bin/sh\necho "Done. PDFAccessGuru 9.9.9 is installed."\nexit 0\n'
+    (fake / "curl").write_text(f'#!/bin/sh\n[ "$2" = "{url}" ] && [ "$3" = "-o" ] || exit 22\n'
+                               f'cat > "$4" <<\'EOF\'\n{installer}EOF\n')
+    (fake / "curl").chmod(0o755)
+    env = {"PATH": f"{fake}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+    result = subprocess.run(["/bin/sh", str(COMMAND)], env=env, input="\n", capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "Done. PDFAccessGuru 9.9.9 is installed." in result.stdout
+    assert result.stdout.rstrip().endswith("Press Return to close this window.")
+    assert not list(tmp_path.glob("pdfaccessguru-install.*"))       # the downloaded installer is removed
+
+    (fake / "curl").write_text("#!/bin/sh\nexit 6\n")                # no internet
+    result = subprocess.run(["/bin/sh", str(COMMAND)], env=env, input="\n", capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1 and "could not be downloaded" in result.stdout
+    assert "Press Return to close this window." in result.stdout
+
+
+def test_the_release_files_keep_line_endings_and_the_permission_to_run(tmp_path):
+    import importlib.util
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location("make_double_click", INSTALLERS / "make_double_click.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    windows, mac = module.build(tmp_path)
+    assert windows.name == "Install-PDFAccessGuru.cmd" and windows.read_bytes() == CMD.read_bytes()
+    with zipfile.ZipFile(mac) as archive:
+        [entry] = archive.infolist()
+        assert entry.filename == "Install PDFAccessGuru.command"
+        assert (entry.external_attr >> 16) & 0o777 == 0o755 and entry.create_system == 3
+        assert archive.read(entry) == COMMAND.read_bytes()
+
+
+def test_the_readme_offers_both_files_under_the_one_line_and_explains_the_warning_once():
+    text = README.read_text(encoding="utf-8")
+    base = "https://github.com/NadeenAhmad/PDFAccessGuru/releases/latest/download/"
+    windows, mac = text.index(base + "Install-PDFAccessGuru.cmd"), text.index(base + "Install-PDFAccessGuru-Mac.zip")
+    assert text.index("install.ps1 | iex") < windows < text.index("install.sh | sh") < mac     # each under its line
+    assert "Windows protected your PC" in text and "**More info**, then **Run anyway**" in text
+    assert "System Settings → Privacy & Security" in text and "**Open Anyway**" in text and "choose **Open**" in text
+    assert text.count("Some work computers block such files; then use the line above.") == 2

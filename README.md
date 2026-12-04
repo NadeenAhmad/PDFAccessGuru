@@ -81,11 +81,15 @@ You need about 5 minutes and an internet connection. You do not need admin right
 powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/NadeenAhmad/PDFAccessGuru/main/code/PDFAccessGuru/installers/install.ps1 | iex"
 ```
 
+**Or: download and double-click.** Download [Install-PDFAccessGuru.cmd](https://github.com/NadeenAhmad/PDFAccessGuru/releases/latest/download/Install-PDFAccessGuru.cmd) and double-click it. It runs the same line in a window that stays open until you press a key. If your browser asks whether to keep the file, choose **Keep**. The file is not signed (signing costs money), so the first time Windows says "Windows protected your PC": select **More info**, then **Run anyway** (if it asks "Do you want to run this file?" instead, select **Run**). Some work computers block such files; then use the line above.
+
 **Mac or Linux:** open "Terminal". Copy only this one line, paste it and press Enter:
 
 ```sh
 curl -LsSf https://raw.githubusercontent.com/NadeenAhmad/PDFAccessGuru/main/code/PDFAccessGuru/installers/install.sh | sh
 ```
+
+**Or, on a Mac: download and double-click.** Download [Install-PDFAccessGuru-Mac.zip](https://github.com/NadeenAhmad/PDFAccessGuru/releases/latest/download/Install-PDFAccessGuru-Mac.zip), open it, and double-click **Install PDFAccessGuru.command**. It runs the same line in a Terminal window that stays open until you press Return. The file is not signed (signing costs money), so the first time macOS says it cannot check the file: right-click the file and choose **Open**, or open **System Settings → Privacy & Security** and select **Open Anyway**. Some work computers block such files; then use the line above.
 
 When it says "PDFAccessGuru … is installed", open **PDFAccessGuru** from the desktop or the Start menu (Windows), the Applications folder in your home folder (Mac), or your app menu (Linux).
 If Windows does not find it yet (its search can take a few minutes), paste the line the installer shows at the end.

@@ -1,0 +1,2 @@
+# The Windows installer must keep its Windows line endings.
+*.cmd -text
