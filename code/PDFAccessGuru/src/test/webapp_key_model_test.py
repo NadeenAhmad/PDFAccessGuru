@@ -27,6 +27,8 @@ def files(tmp_path, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr("pdfaccessguru.LLM.client._ollama_models",
                         lambda url: ["qwen2.5:7b", "embeddinggemma:latest", "gemma3:4b", "gemma4:e4b"])
+    reads = {"qwen2.5:7b": False, "gemma3:4b": True, "gemma4:e4b": True}
+    monkeypatch.setattr("pdfaccessguru.LLM.client.model_reads_pictures", lambda name: reads.get(name))
     return env_file, settings
 
 
@@ -191,3 +193,116 @@ def test_heading_names_alt_text_and_detail_levels_hide_for_simple_rules(app, fil
     assert "Save API key" in page and "paste your API key" in page and "paste your key" not in page
     page = _request(app, "GET", f"/{app.token}/?lang=de")[2].decode()
     assert "etwa Alternativtexte für Bilder" in page and "API-Schlüssel speichern" in page
+
+
+# --- 1.1.7 ---------------------------------------------------------------------------------------------------------
+
+def test_the_model_menu_marks_which_models_read_pictures(app, files):  # noqa: F811
+    page = _request(app, "GET", f"/{app.token}/?lang=en")[2].decode()
+    menu = re.search(r'<select id="ollama-model" name="ollama_model"[^>]*>(.*?)</select>', page).group(1)
+    assert re.findall(r'<option value="[^"]+"(?: selected)?>([^<]+)</option>', menu) == [
+        "gemma4:e4b – reads pictures", "gemma3:4b – reads pictures", "qwen2.5:7b – text only"]
+    assert "Only a model that reads pictures can describe them." in page
+    page = _request(app, "GET", f"/{app.token}/?lang=de")[2].decode()
+    assert "gemma4:e4b – liest Bilder" in page and "qwen2.5:7b – nur Text" in page
+
+
+def test_models_that_read_pictures_come_first_but_the_preselected_model_stays_as_before(app, files, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("pdfaccessguru.LLM.client._ollama_models", lambda url: ["mistral:7b", "qwen3-vl:8b"])
+    monkeypatch.setattr("pdfaccessguru.LLM.client.model_reads_pictures", lambda name: name.startswith("qwen3-vl"))
+    page = _request(app, "GET", f"/{app.token}/?lang=en")[2].decode()
+    menu = re.search(r'<select id="ollama-model" name="ollama_model"[^>]*>(.*?)</select>', page).group(1)
+    assert re.findall(r'value="([^"]+)"', menu) == ["qwen3-vl:8b", "mistral:7b"]          # pictures first
+    assert '<option value="mistral:7b" selected>' in menu                               # the model 1.1.6 preselected
+    assert "Found on your computer: mistral:7b" in page
+
+
+def test_without_ollama_the_hint_names_no_model_and_links_to_ollama(app, files, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("pdfaccessguru.LLM.client._ollama_models", lambda url: [])
+    for language, words in (("en", "Not installed. To use it, install Ollama from"),
+                            ("de", "Nicht installiert. Installieren Sie dafür Ollama von")):
+        page = _request(app, "GET", f"/{app.token}/?lang={language}")[2].decode()
+        hint = re.search(r'<p class="help" id="ai-ollama-help">.*?</p>', page, re.S).group(0)
+        assert words in hint and '<a href="https://ollama.com" target="_blank" rel="noopener noreferrer">' in hint
+        assert not re.search(r"gemma|\bllama|qwen|pull|e4b", hint, re.I)        # "ollama" itself is fine
+        assert 'id="ollama-model"' not in page and "disabled" in re.search(r'<input type="radio" id="ai-ollama"[^>]*>', page).group(0)
+
+
+def test_the_chosen_model_is_the_one_the_run_really_uses(app, files, monkeypatch):  # noqa: F811
+    from pdfaccessguru.LLM import client
+
+    seen = {}
+
+    def fake_fix(job, number, result, options, progress):
+        used = client.settings(refresh=True)                     # what the pipeline does at the start of every run
+        seen.update(provider=used.provider, text=used.text_model, vision=used.vision_model)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(app, "_fix_one", fake_fix)
+    _upload(app, b"%PDF-1.7\n%%EOF\n", ai="ollama", ollama_model="gemma3:4b")
+    for _ in range(200):
+        if seen:
+            break
+        import time
+        time.sleep(0.02)
+    assert seen == {"provider": "ollama", "text": "gemma3:4b", "vision": "gemma3:4b"}
+    for name in ("PDFACCESSGURU_VISION_MODEL", "PDFACCESSGURU_TEXT_MODEL"):
+        os.environ.pop(name, None)
+
+
+def test_model_reads_pictures_asks_ollama_and_knows_the_usual_picture_models(monkeypatch):
+    from pdfaccessguru.LLM import client
+
+    answers = {"new-vision:1b": {"capabilities": ["completion", "vision"]}, "words:1b": {"capabilities": ["completion"]},
+               "gemma3:old": {}}
+
+    class Reply:
+        def __init__(self, name):
+            self.name = name
+
+        def raise_for_status(self):
+            if self.name not in answers:
+                raise client.requests.HTTPError("not found")
+
+        def json(self):
+            return answers[self.name]
+
+    monkeypatch.setattr(client, "_CAPABILITIES", {})
+    monkeypatch.setattr(client.requests, "post", lambda url, json, timeout: Reply(json["model"]))
+    assert client.model_reads_pictures("new-vision:1b") is True
+    assert client.model_reads_pictures("words:1b") is False
+    assert client.model_reads_pictures("gemma3:old") is True          # older Ollama does not say: known picture model
+    assert client.model_reads_pictures("unknown:1b") is None
+
+
+def test_saving_the_api_key_keeps_the_page_and_the_chosen_file(app, files):  # noqa: F811
+    env_file, _ = files
+    status, headers, body = _request(app, "POST", f"/{app.token}/key?lang=en", f"api_key={OPENAI}",
+                                     {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+    answer = json.loads(body)
+    assert status == 200 and answer["ok"] is True and answer["message"] == "API key saved."
+    assert answer["state"] == "API key found: OpenAI (ends with wxyz)" and answer["model"] == "gpt-6-luna"
+    assert 'form="key-remove-form"' in answer["part"] and 'id="key-said"' in answer["part"]
+    assert OPENAI not in body.decode() and OPENAI[:12] not in body.decode()
+    assert f"OPENAI_API_KEY={OPENAI}" in env_file.read_text(encoding="utf-8")
+
+    status, _, body = _request(app, "POST", f"/{app.token}/key-remove?lang=de", "",
+                               {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+    answer = json.loads(body)
+    assert status == 200 and answer["message"] == "API-Schlüssel entfernt." and 'id="api-key"' in answer["part"]
+    assert "OPENAI_API_KEY" not in env_file.read_text(encoding="utf-8")
+
+    status, _, body = _request(app, "POST", f"/{app.token}/key?lang=en", "api_key=hello",
+                               {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
+    assert status == 400 and json.loads(body) == {"ok": False, "message": "This does not look like a complete API key. "
+                                                  "Please copy the whole API key and try again."}
+
+
+def test_the_page_saves_the_key_with_its_script_and_still_works_without_it(app, files):  # noqa: F811
+    page = _request(app, "GET", f"/{app.token}/?lang=en")[2].decode()
+    assert '"key-form": "/' in page and '"Accept": "application/json"' in page and "event.preventDefault();" in page
+    assert 'document.addEventListener("submit", function (event) {' in page          # the forms come after the script
+    assert 'document.getElementById("key-part").innerHTML = answer.part;' in page
+    assert '<div id="key-part"><p class="visually-hidden" id="key-said" tabindex="-1" role="status"></p>' in page
+    assert '<p class="alert" id="key-error" role="alert" hidden></p>' in page
+    assert re.search(r'<form id="key-form" method="post" action="/[^/]+/key\?lang=en"></form>', page)   # without JavaScript

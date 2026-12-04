@@ -35,6 +35,30 @@ UPDATE_TYPICAL_SECONDS = 45              # an update usually takes this long (me
 
 
 @dataclass
+class ReviewState:
+    """
+    The review page of one file (1.1.7). It is prepared in the background, so long files show how far
+    it is instead of a page that loads for minutes; repeated clicks join the preparation that runs.
+    Saving runs in the background too, because the page is prepared again afterwards.
+    """
+    running: str = ""                    # "", "build" (preparing) or "save"
+    done: int = 0
+    total: int = 0
+    data: object = None                  # review.ReviewData of the current version of the file
+    message: str = ""                    # shown once on the next review page ("Saved.", or what went wrong)
+    alert: bool = False
+    error: str = ""                      # the preparation failed
+    saved: dict | None = None            # the last form that was saved (the same form again is a second click)
+    worker: threading.Thread | None = None
+    guard: threading.Lock = field(default_factory=threading.Lock)     # starting and ending work
+    work: threading.Lock = field(default_factory=threading.Lock)      # one build or save at a time
+    idle: threading.Event = field(default_factory=threading.Event)
+
+    def __post_init__(self) -> None:
+        self.idle.set()
+
+
+@dataclass
 class Result:
     """One file of a job."""
     name: str
@@ -52,6 +76,7 @@ class Result:
     review_list: bool = False            # the user asked for the review list in the report
     checked: set[str] = field(default_factory=set)          # groups of texts the user marked as checked
     preview: str = ""                                       # "what a screen reader reads", made on request
+    review: ReviewState = field(default_factory=ReviewState)  # the review page (1.1.7)
 
 
 @dataclass
@@ -87,6 +112,7 @@ class App:
         except Exception:                         # never stop the app because of this note
             self.update_failed = None
         self.update_checked = threading.Event()
+        self.review_wait = 1.5                    # seconds the review page waits before it shows the progress page
         threading.Thread(target=self._check_update, daemon=True).start()
 
     def _check_update(self) -> None:
@@ -365,18 +391,27 @@ class App:
 <form method="post" action="/{self.token}/update"><p class="help" id="update-help">{t['update_help']}</p>
 <p><button type="submit" aria-describedby="update-help">{t['update_button']}</button></p></form></section>"""
         tools_needed = self.tools_missing()
-        watch = ""
+        watch = first = ""
         if self.tools_state == "running":
-            notices += f'<div class="status" role="status" id="tools-status">{html.escape(t["tools_working"].format(text=self.tools_text or "…"))}</div>'
-            notices += f'<p id="tools-progress"><a href="/{self.token}/?lang={language}">{t["progress_label"]}</a></p>'
+            # 1.1.7: the download is the first step, at the top of the page; the rest waits for it
+            first = f"""<section class="card first-step" id="tour-0" aria-labelledby="tools-heading">
+<h2 id="tools-heading">{t['tools_first_working']}</h2>
+<div class="status" role="status" id="tools-status">{html.escape(t["tools_working"].format(text=self.tools_text or "…"))}</div>
+<p id="tools-progress"><a href="/{self.token}/?lang={language}">{t["progress_label"]}</a></p>
+<p class="help">{t['tools_meanwhile']}</p></section>"""
             watch = self._tools_watch(t)
-        elif self.tools_state == "failed":
-            notices += f'<div class="alert" role="alert">{html.escape(t["tools_failed"].format(error=self.tools_text))}</div>'
         elif self.tools_state == "done":
             notices += f'<div class="status" role="status">{t["tools_done"]}</div>'
         if tools_needed and self.tools_state != "running":
-            notices += f"""<section class="status" aria-labelledby="tools-text"><p id="tools-text">{t['tools_needed']}</p>
-<form method="post" action="/{self.token}/install?lang={language}"><p><button type="submit">{t['tools_button']}</button></p></form></section>"""
+            failed = (f'<div class="alert" role="alert">{html.escape(t["tools_failed"].format(error=self.tools_text))}</div>'
+                      if self.tools_state == "failed" else "")
+            first = f"""<section class="card first-step" id="tour-0" aria-labelledby="tools-heading">
+<h2 id="tools-heading">{t['tools_first']}</h2>
+{failed}<p id="tools-text">{t['tools_needed']}</p>
+<form method="post" action="/{self.token}/install?lang={language}"><p><button type="submit" class="big" aria-describedby="tools-text">{t['tools_button']}</button></p></form>
+<p class="help">{t['tools_meanwhile']}</p></section>"""
+        elif self.tools_state == "failed":
+            notices += f'<div class="alert" role="alert">{html.escape(t["tools_failed"].format(error=self.tools_text))}</div>'
         if tools_needed:                          # why the start button cannot be used yet, said right next to it
             reason = t["start_waits_for_tools"] if self.tools_state == "running" else t["start_needs_tools"]
         else:
@@ -384,6 +419,7 @@ class App:
         busy = busy or tools_needed
         body = f"""
 <h1>{t['hero_title']}</h1>
+{first}
 <p class="lead">{t['intro']}</p>
 <ul class="promises"><li>{t['promise_local']}</li><li>{t['promise_original']}</li><li>{t['promise_standard']}</li><li>{t['promise_free']}</li></ul>
 {alert}
@@ -423,7 +459,8 @@ class App:
 """
         nav = (f'<nav aria-label="{t["lang_nav"]}"><a href="/{self.token}/?lang={other}" lang="{other}">'
                f'{"Deutsch" if other == "de" else "English"}</a></nav>')
-        body += tour(language, self.token, auto=not tour_seen())
+        tools = "running" if self.tools_state == "running" else "needed" if tools_needed else ""
+        body += tour(language, self.token, auto=not tour_seen(), tools=tools)
         return page(language, t["title"], body, watch, token=self.token, nav=nav)
 
     def _tools_watch(self, t: dict) -> str:
@@ -432,7 +469,8 @@ class App:
         ready, the start button works right away (no reload, so a file chosen meanwhile stays chosen); if the download
         failed, the page reloads and says why. Without JavaScript, the "Progress" link above does the same.
         """
-        data = json.dumps({"url": f"/{self.token}/tools", "working": t["tools_working"], "done": t["tools_done"]})
+        data = json.dumps({"url": f"/{self.token}/tools", "working": t["tools_working"], "done": t["tools_done"],
+                           "now": t["tools_start_now"]})
         return """<script>
 (function () {
   var d = %s, $ = function (id) { return document.getElementById(id); };
@@ -442,8 +480,10 @@ class App:
         if (s.text) $("tools-status").textContent = d.working.replace("{text}", s.text);
         setTimeout(poll, 1500);
       } else if (s.state === "done" && s.ready) {
-        $("tools-status").textContent = d.done;
+        $("tools-status").textContent = d.done + " " + d.now;   /* announced */
+        $("tools-heading").textContent = d.done;
         $("tools-progress").hidden = true;
+        document.querySelectorAll(".first-step .help").forEach(function (help) { help.hidden = true; });
         var button = $("start-button"), reason = $("start-reason");
         button.disabled = false; button.removeAttribute("aria-describedby");
         if (reason) reason.remove();
@@ -460,38 +500,40 @@ class App:
         Under a box: which model to use, and (online) a field for the key, so nobody has to edit a file. These open
         when their option is chosen (without JavaScript they are always shown). The online AI can be chosen before a
         key is saved, so the key field can be reached; starting without a key asks for it."""
-        from pdfaccessguru.LLM.client import local_models, online_key_service
-        from pdfaccessguru.utils.environment_variables import api_key_end
+        from pdfaccessguru.LLM.client import local_models, model_reads_pictures, online_key_service
 
         models, service = local_models(), online_key_service()
         chosen = ai_choice if ai_choice in ("ollama", "none", "cloud") else ""   # set only by the person, never a default
+        # the preselected model is the one 1.1.6 preselected: the last choice, else the first in local_models()
         model = remembered("ollama_model") if remembered("ollama_model") in models else (models[0] if models else "")
-        ollama_state = t["ai_ollama_found"].format(model=model) if model else t["ai_ollama_missing"]
-        if service:
-            key_state = t["ai_key_found"].format(name=service, end=api_key_end())
-            key_part = (f'<p><button type="submit" form="key-remove-form" class="secondary">{t["key_remove"]}</button></p>')
-        else:
-            key_state = t["ai_key_missing"]
-            key_part = f"""<label for="api-key">{t['key_label']}</label>
-  <p class="help" id="api-key-help">{t['key_help']}</p>
-  <input type="password" id="api-key" name="api_key" form="key-form" autocomplete="off" spellcheck="false" aria-describedby="api-key-help">
-  <p><button type="submit" form="key-form" class="secondary">{t['key_save']}</button></p>"""
-        options = "".join(f'<option value="{html.escape(name)}"{" selected" if name == model else ""}>{html.escape(name)}</option>'
-                          for name in models)
+        if model:
+            ollama_state = html.escape(t["ai_ollama_found"].format(model=model))
+        else:                                     # no model name here: it was read as "you have this model"
+            link = (f'<a href="https://ollama.com" target="_blank" rel="noopener noreferrer">ollama.com '
+                    f'({html.escape(t["opens_new_tab"])})</a>')
+            ollama_state = html.escape(t["ai_ollama_missing"]).replace("{link}", link)
+        key_state, key_part = self._key_part(t, service)
+        # 1.1.7: models that read pictures first (by what Ollama says it can do), and marked as such
+        reads = {name: model_reads_pictures(name) for name in models}
+        shown = sorted(models, key=lambda name: (reads[name] is not True, models.index(name)))
+        label = lambda name: name + ("" if reads[name] is None else
+                                     f" – {t['model_reads_pictures'] if reads[name] else t['model_text_only']}")
+        options = "".join(f'<option value="{html.escape(name)}"{" selected" if name == model else ""}>{html.escape(label(name))}</option>'
+                          for name in shown)
         ollama_pick = (f"""  <div class="choice-extra" data-for="ai-ollama"><label for="ollama-model">{t['model_label']}</label>
   <p class="help" id="ollama-model-help">{t['ollama_model_help']}</p>
   <select id="ollama-model" name="ollama_model" aria-describedby="ollama-model-help">{options}</select></div>""" if models else "")
-        default_online = "gpt-6-luna" if service == "OpenAI" else "openai/gpt-6-luna"
-        online_model = remembered("online_model") or default_online
+        online_model = self._online_model(service)
+        key_url, key_remove_url = f"/{self.token}/key?lang={t['lang_code']}", f"/{self.token}/key-remove?lang={t['lang_code']}"
         suggestions = "".join(f'<option value="{name}"></option>' for name in
                               ("openai/gpt-6-luna", "google/gemma-4-26b-a4b-it", "gpt-6-luna"))
-        online_pick = f"""  <div class="choice-extra" data-for="ai-cloud">{key_part}
+        online_pick = f"""  <div class="choice-extra" data-for="ai-cloud"><div id="key-part">{key_part}</div>
   <label for="online-model">{t['model_label']}</label>
   <p class="help" id="online-model-help">{t['online_model_help']}</p>
   <input type="text" id="online-model" name="online_model" value="{html.escape(online_model)}" list="online-models" autocomplete="off" spellcheck="false" aria-describedby="online-model-help">
   <datalist id="online-models">{suggestions}</datalist></div>"""
         return f"""  <div role="group" aria-labelledby="ai-local"><h3 class="group" id="ai-local">{t['ai_group_local']}</h3>
-{choice("radio", "ai", "ollama", "ai-ollama", t['ai_ollama'], [t['ai_ollama_help'], ollama_state], checked=bool(model) and chosen not in ("cloud", "none"), disabled=not model)}
+{choice("radio", "ai", "ollama", "ai-ollama", t['ai_ollama'], [t['ai_ollama_help'], ollama_state], checked=bool(model) and chosen not in ("cloud", "none"), disabled=not model, html_last=True)}
 {ollama_pick}
 {choice("radio", "ai", "none", "ai-none", t['ai_none'], [t['ai_none_help']], checked=chosen == "none" or (not model and chosen != "cloud"))}
   </div>
@@ -520,7 +562,66 @@ class App:
   radios.forEach(function (radio) {{ radio.addEventListener("change", show); }});
   show();
 }})();
+(function () {{
+  /* 1.1.7: save or remove the API key without reloading the page, so a file chosen meanwhile stays chosen.
+     Without JavaScript the two small forms below the page do the same with a reload. */
+  var urls = {{"key-form": "{key_url}", "key-remove-form": "{key_remove_url}"}};
+  if (!window.fetch) return;
+  document.addEventListener("submit", function (event) {{      /* the two forms come later in the page */
+    var form = event.target, id = form.id;
+    if (!urls.hasOwnProperty(id)) return;
+    event.preventDefault();
+    var field = document.getElementById("api-key");
+    var body = id === "key-form" ? "api_key=" + encodeURIComponent(field ? field.value : "") : "";
+    fetch(urls[id], {{method: "POST", body: body, headers: {{"Content-Type": "application/x-www-form-urlencoded",
+                                                           "Accept": "application/json"}}}})
+      .then(function (r) {{ return r.json(); }}).then(function (answer) {{
+        if (!answer.ok) {{
+          var error = document.getElementById("key-error");
+          error.textContent = answer.message; error.hidden = false;
+          if (field) field.focus();
+          return;
+        }}
+        document.querySelector("#ai-cloud-help .state").textContent = answer.state;
+        document.getElementById("key-part").innerHTML = answer.part;
+        var model = document.getElementById("online-model");
+        if (model && model.value === model.defaultValue) {{ model.value = answer.model; model.defaultValue = answer.model; }}
+        var said = document.getElementById("key-said");
+        said.textContent = answer.message; said.focus();
+      }}).catch(function () {{ form.submit(); }});
+  }});
+}})();
 </script>"""
+
+    @staticmethod
+    def _online_model(service: str) -> str:
+        default_online = "gpt-6-luna" if service == "OpenAI" else "openai/gpt-6-luna"
+        return remembered("online_model") or default_online
+
+    @staticmethod
+    def _key_part(t: dict, service: str) -> tuple[str, str]:
+        """What section 2 says about the API key, and the field to paste it (or the button to remove it)."""
+        from pdfaccessguru.utils.environment_variables import api_key_end
+
+        said = '<p class="visually-hidden" id="key-said" tabindex="-1" role="status"></p>'
+        if service:
+            return (t["ai_key_found"].format(name=service, end=api_key_end()),
+                    f'{said}<p><button type="submit" form="key-remove-form" class="secondary">{t["key_remove"]}</button></p>')
+        return t["ai_key_missing"], f"""{said}<label for="api-key">{t['key_label']}</label>
+  <p class="help" id="api-key-help">{t['key_help']}</p>
+  <input type="password" id="api-key" name="api_key" form="key-form" autocomplete="off" spellcheck="false" aria-describedby="api-key-help">
+  <p class="alert" id="key-error" role="alert" hidden></p>
+  <p><button type="submit" form="key-form" class="secondary">{t['key_save']}</button></p>"""
+
+    def key_answer(self, language: str, saved: bool) -> bytes:
+        """The answer to "Save API key" / "Remove API key" for the page's script: the new text and field."""
+        from pdfaccessguru.LLM.client import online_key_service
+
+        t = TEXT[language]
+        service = online_key_service()
+        state, part = self._key_part(t, service)
+        return json.dumps({"ok": True, "state": state, "part": part, "model": self._online_model(service),
+                           "message": t["key_saved"] if saved else t["key_removed"]}).encode()
 
     def job_page(self, job: Job) -> bytes:
         t = TEXT[job.language]
@@ -576,7 +677,7 @@ class App:
 {result.report_html}
 </section>
 """
-                return page(job.language, t["done_title"].format(name=job.name), body, token=self.token)
+                return page(job.language, t["done_title"].format(name=job.name), body, self._open_once(t), token=self.token)
             parts = [f"<h1>{html.escape(t['done_title'].format(name=job.name))}</h1>"]
             if "PDFAccessGuru.zip" in job.files:
                 parts.append(f'<div class="actions"><a class="button" href="{files}PDFAccessGuru.zip" download>'
@@ -594,7 +695,8 @@ class App:
                     parts.append(f"<p>{t['not_done']}</p>")
                 parts.append("</section>")
             parts.append(again)
-            return page(job.language, t["done_title"].format(name=job.name), "\n".join(parts), token=self.token)
+            return page(job.language, t["done_title"].format(name=job.name), "\n".join(parts), self._open_once(t),
+                        token=self.token)
         title = t["error_title"] if job.state == "error" else t["stopped"]
         detail = (f'<p>{t["error_help"]}</p><div class="alert" role="alert">{html.escape(job.error)}</div>'
                   if job.state == "error" else f'<div class="status" role="status">{t["stopped"]}</div>')
@@ -612,13 +714,39 @@ class App:
         return f'{badge}<dl class="numbers">{cells}</dl>'
 
     def _next_steps(self, job: Job, result: Result) -> str:
+        """The review (the main next step, where texts can be corrected) and the reading order (view only) look and
+        read clearly different (1.1.7: the reading order was opened by mistake). A second click on a link that is
+        still opening is not sent again."""
         t = TEXT[job.language]
         number = job.results.index(result) + 1
         base = f"/{self.token}/job/{job.job_id}"
         return f"""<ul class="links">
-  <li><a href="{base}/check/{number}">{t['check_link']}<span class="note">{t['check_note']}</span></a></li>
+  <li><a class="main" href="{base}/check/{number}">{t['check_link']}<span class="note">{t['check_note']}</span></a></li>
   <li><a href="{base}/preview/{number}">{t['preview_link']}<span class="note">{t['preview_note']}</span></a></li>
 </ul>"""
+
+    @staticmethod
+    def _open_once(t: dict) -> str:
+        return """<script>
+(function () {
+  var opening = %s;
+  function reset() {                                    /* back to this page, or it did not open: the links work again */
+    document.querySelectorAll(".links a[aria-disabled]").forEach(function (link) { link.removeAttribute("aria-disabled"); });
+    document.querySelectorAll(".links .opening").forEach(function (note) { note.remove(); });
+  }
+  document.querySelectorAll(".links a:not([download])").forEach(function (link) {
+    link.addEventListener("click", function (event) {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;  /* new tab */
+      if (link.getAttribute("aria-disabled") === "true") { event.preventDefault(); return; }
+      link.setAttribute("aria-disabled", "true");
+      var note = document.createElement("span"); note.className = "note opening"; note.textContent = opening;
+      link.appendChild(note);
+      setTimeout(reset, 15000);
+    });
+  });
+  window.addEventListener("pageshow", reset);
+})();
+</script>""" % json.dumps(t["opening"])
 
     def _downloads(self, job: Job, result: Result) -> str:
         t = TEXT[job.language]
@@ -639,21 +767,195 @@ class App:
     def _fixed(self, job: Job, result: Result) -> Path:
         return job.files[result.files["pdf"]]
 
-    def check_page(self, job: Job, number: int, message: str = "", alert: bool = False) -> bytes:
-        from pdfaccessguru.webapp.review import GROUPS, collect, version
+    # The review page (1.1.7): prepared in the background with a progress page, saved in the background.
+
+    def _start_review(self, job: Job, number: int, fields: dict[str, str] | None = None) -> None:
+        """
+        Prepare the review page in the background, unless it is ready for this version of the file or is being
+        prepared (a second click joins it). With fields: save them first (a second "Save" while saving is ignored;
+        the first one goes on and its result is shown).
+        """
+        from pdfaccessguru.webapp.review import version
+
+        result = job.results[number - 1]
+        state = result.review
+        with state.guard:
+            if fields is None:
+                if state.running:
+                    return
+                current = state.data
+                if current is not None and current.version == version(self._fixed(job, result)):
+                    return
+            elif state.running == "save" or fields == state.saved:
+                return                                     # a second click on "Save": the first save goes on
+            if fields is not None:
+                state.saved = dict(fields)
+            state.running, state.done, state.total, state.error = ("save" if fields is not None else "build"), 0, 0, ""
+            state.idle.clear()
+            state.worker = threading.Thread(target=self._review_work, args=(job, number, result, fields), daemon=True)
+            state.worker.start()
+
+    def _review_work(self, job: Job, number: int, result: Result, fields: dict[str, str] | None) -> None:
+        from pdfaccessguru.webapp.review import prepare, version
+
+        state, me = result.review, threading.current_thread()
+
+        def progress(done: int, total: int) -> None:
+            if state.worker is me and state.running:      # an older build that still runs does not show its numbers
+                state.done, state.total = done, total
+
+        try:
+            with state.work:                               # a save waits for a build that already runs
+                if fields is not None:
+                    self._save_review(job, number, result, fields)
+                    if state.worker is me:
+                        state.running = "build"
+                fixed = self._fixed(job, result)
+                current = state.data
+                if current is None or current.version != version(fixed):
+                    data = prepare(fixed, result.source, progress, previous=current)
+                    if current is not None:
+                        current.close()
+                    state.data = data
+        except Exception as error:                         # shown on the review page in plain words
+            state.error = str(error) or error.__class__.__name__
+        finally:
+            with state.guard:
+                if state.worker is me:
+                    state.running = ""
+                    state.idle.set()
+
+    def _save_review(self, job: Job, number: int, result: Result, fields: dict[str, str]) -> None:
+        """Write the changes into the PDF and the report; the message is shown on the next review page."""
+        from pdfaccessguru.webapp.review import EditError, apply, collect, version
+
+        t, state = TEXT[job.language], result.review
+        fixed = self._fixed(job, result)
+        current = version(fixed)
+        if fields.get("version") != current:
+            state.message, state.alert = t["changed_meanwhile"], True
+            return
+        data = state.data
+        entries = data.entries if data is not None and data.version == current else collect(fixed, result.source)
+        before = {entry.key: entry for entry in entries}
+        changes = {key: value for key, value in fields.items()
+                   if key not in ("version", "accept") and not key.startswith(("show-", "describe-"))}
+        show = {key[len("show-"):]: fields.get("describe-" + key[len("show-"):], "")
+                for key, value in fields.items() if key.startswith("show-") and value}
+        try:
+            apply(fixed, changes, show)
+        except EditError as error:
+            reason = {"empty": "empty_text", "language": "bad_language", "empty_picture": "empty_picture"}.get(
+                str(error), "cannot_show")
+            state.message, state.alert = t[reason], True
+            return
+        if fields.get("accept"):
+            result.checked.add(fields["accept"])
+        result.preview = ""
+        if result.report is not None and _remember_review(result.report, before, changes, show, fields.get("accept", "")):
+            self._write_report(job, number, result)
+        if "PDFAccessGuru.zip" in job.files:
+            self._zip_all(job)
+        state.message, state.alert = t["saved"], False
+
+    def review_page(self, job: Job, number: int) -> bytes:
+        """The review page if it is ready (small files: at once), else the page that shows how far it is."""
+        result = job.results[number - 1]
+        state = result.review
+        self._start_review(job, number)
+        state.idle.wait(self.review_wait)
+        if state.running:
+            return self._review_progress_page(job, number)
+        if state.error or state.data is None:
+            t = TEXT[job.language]
+            back = f"/{self.token}/job/{job.job_id}"
+            body = (f"<h1>{html.escape(t['check_title'].format(name=result.name))}</h1>"
+                    f'<div class="alert" role="alert">{html.escape(t["review_failed"].format(error=state.error or "?"))}</div>'
+                    f'<p><a href="{back}/check/{number}">{t["try_again"]}</a></p><p><a href="{back}">{t["back"]}</a></p>')
+            return page(job.language, t["check_title"].format(name=result.name), body, token=self.token)
+        return self.check_page(job, number)
+
+    def save_review(self, job: Job, number: int, fields: dict[str, str]) -> None:
+        self._start_review(job, number, fields)
+
+    def review_status(self, job: Job, number: int) -> dict:
+        """How far the review page is (asked by the progress page every second)."""
+        state = job.results[number - 1].review
+        t = TEXT[job.language]
+        if state.running == "save":
+            return {"state": "running", "percent": 0, "text": t["review_saving"]}
+        if state.running:
+            percent = int(100 * state.done / state.total) if state.total else 0
+            text = (t["review_step"].format(done=state.done, total=state.total, percent=percent) if state.total
+                    else t["review_starting"])
+            return {"state": "running", "percent": percent, "text": text}
+        return {"state": "error" if state.error else "ready", "percent": 100, "text": t["review_ready"]}
+
+    def _review_progress_page(self, job: Job, number: int) -> bytes:
+        """
+        Shown while the review page is prepared or saved: the percentage above a bar and the step in words. Every
+        second the page asks how far it is; when it is ready, the review page opens in its place. Screen readers
+        hear the step in words every 10 seconds (not every second) and when it is ready. Without JavaScript, a link
+        shows the page again.
+        """
+        t = TEXT[job.language]
+        result = job.results[number - 1]
+        status = self.review_status(job, number)
+        url = f"/{self.token}/job/{job.job_id}/check/{number}"
+        title = t["check_title"].format(name=result.name)
+        percent = status["percent"]
+        body = f"""
+<h1>{html.escape(title)}</h1>
+<p class="lead">{t['review_preparing_intro']}</p>
+<section class="card">
+<div class="progress-head"><label for="bar">{t['progress_label']}</label><span id="percent" aria-hidden="true">{percent}%</span></div>
+<progress id="bar" max="100" value="{percent}">{percent}%</progress>
+<p class="status" id="review-text" aria-hidden="true">{html.escape(status['text'])}</p>
+<div class="visually-hidden" role="status" aria-live="polite" id="review-said">{html.escape(status['text'])}</div>
+<noscript><p><a href="{url}">{t['progress_label']}: {percent}%</a></p></noscript>
+</section>
+<p><a href="/{self.token}/job/{job.job_id}">{t['back']}</a></p>
+"""
+        data = json.dumps({"status": url + "/status", "url": url})
+        script = """<script>
+(function () {
+  var d = %s, $ = function (id) { return document.getElementById(id); }, said = Date.now();
+  function poll() {
+    fetch(d.status, {cache: "no-store"}).then(function (r) { return r.json(); }).then(function (s) {
+      $("bar").value = s.percent; $("percent").textContent = s.percent + "%%";
+      $("review-text").textContent = s.text;
+      if (s.state !== "running") {
+        $("review-said").textContent = s.text;
+        setTimeout(function () { window.location.replace(d.url); }, 400);
+        return;
+      }
+      if (Date.now() - said >= 10000) { $("review-said").textContent = s.text; said = Date.now(); }
+      setTimeout(poll, 1000);
+    }).catch(function () { setTimeout(poll, 3000); });
+  }
+  setTimeout(poll, 1000);
+})();
+</script>""" % data
+        return page(job.language, title, body, script, token=self.token)
+
+    def check_page(self, job: Job, number: int) -> bytes:
+        """The review page, from the prepared data (review_page makes sure it is ready). Shows a message once."""
+        from pdfaccessguru.webapp.review import GROUPS
 
         t = TEXT[job.language]
         result = job.results[number - 1]
-        fixed = self._fixed(job, result)
-        entries = collect(fixed, result.source)
+        state = result.review
+        data = state.data
+        entries = data.entries
         back = f"/{self.token}/job/{job.job_id}"
         parts = [f"<h1>{html.escape(t['check_title'].format(name=result.name))}</h1>",
                  f"<p class=\"lead\">{t['check_intro']}</p>"]
-        if message:
-            role = "alert" if alert else "status"
-            parts.append(f'<div class="{"alert" if alert else "status"}" role="{role}">{html.escape(message)}</div>')
-        parts.append(f'<form method="post" action="{back}/check/{number}">'
-                     f'<input type="hidden" name="version" value="{version(fixed)}">')
+        if state.message:
+            role = "alert" if state.alert else "status"
+            parts.append(f'<div class="{"alert" if state.alert else "status"}" role="{role}">{html.escape(state.message)}</div>')
+            state.message, state.alert = "", False
+        parts.append(f'<form method="post" action="{back}/check/{number}" id="review-form">'
+                     f'<input type="hidden" name="version" value="{data.version}">')
         for group in GROUPS:
             items = [entry for entry in entries if entry.group == group]
             if not items:
@@ -681,20 +983,36 @@ class App:
                 parts.append(f'<p><button type="submit" name="accept" value="{group}" class="secondary">'
                              f'{t["accept_" + group]}</button></p>')
             parts.append("</fieldset>")
-        parts.append(self._hidden_section(job, number, fixed))
+        parts.append(self._hidden_section(job, number, data))
         if len(entries) <= 2:
             parts.append(f"<p>{t['nothing_written']}</p>")
-        parts.append(f'<div class="actions"><button type="submit" class="big" name="accept" value="">{t["save"]}</button></div></form>')
+        parts.append(f'<div class="actions"><button type="submit" class="big" name="accept" value="">{t["save"]}</button>'
+                     f'<p class="help" id="saving" role="status"></p></div></form>')
         parts.append(f'<p><a href="{back}">{t["back"]}</a></p>')
-        return page(job.language, t["check_title"].format(name=result.name), "\n".join(parts), token=self.token)
+        script = """<script>
+(function () {
+  /* Saving prepares the page again, which takes a while for long files: a second click does not send it twice. */
+  var form = document.getElementById("review-form"), sent = false, saying = %s;
+  form.addEventListener("submit", function (event) {
+    if (sent) { event.preventDefault(); return; }
+    sent = true;
+    form.querySelectorAll("button[type=submit]").forEach(function (button) { button.setAttribute("aria-disabled", "true"); });
+    document.getElementById("saving").textContent = saying;
+  });
+  window.addEventListener("pageshow", function () {
+    sent = false;
+    form.querySelectorAll("button[type=submit]").forEach(function (button) { button.removeAttribute("aria-disabled"); });
+    document.getElementById("saving").textContent = "";
+  });
+})();
+</script>""" % json.dumps(t["review_saving"])
+        return page(job.language, t["check_title"].format(name=result.name), "\n".join(parts), script, token=self.token)
 
-    def _hidden_section(self, job: Job, number: int, fixed: Path) -> str:
+    def _hidden_section(self, job: Job, number: int, data) -> str:
         """What the tool hid as decoration: pictures can be shown again with a description; hidden
         text (page headers, footers, numbers) is listed so it can be checked."""
-        from pdfaccessguru.webapp.review import hidden_pictures, hidden_text
-
         t = TEXT[job.language]
-        pictures, lines = hidden_pictures(fixed), hidden_text(fixed)
+        pictures, lines = data.hidden, data.lines
         back = f"/{self.token}/job/{job.job_id}"
         parts = [f'<fieldset class="card"><legend><h2>{t["hidden_title"]}</h2></legend>',
                  f'<p class="help">{t["hidden_intro"]}</p>']
@@ -719,33 +1037,18 @@ class App:
         parts.append("</fieldset>")
         return "\n".join(parts)
 
-    def save_checks(self, job: Job, number: int, fields: dict[str, str]) -> bytes:
-        from pdfaccessguru.webapp.review import EditError, apply, collect, version
+    def picture_png(self, job: Job, number: int, key: str) -> bytes | None:
+        """A picture on the review page: from the prepared copy if it has it (fast), else read from the file."""
+        from pdfaccessguru.webapp.review import hidden_picture_png, picture
 
-        t = TEXT[job.language]
         result = job.results[number - 1]
+        data = result.review.data
+        if data is not None:                       # the version the page on the screen was made from
+            found = data.hidden_picture(key) if key.startswith("img-") else data.picture(key)
+            if found:
+                return found
         fixed = self._fixed(job, result)
-        if fields.get("version") != version(fixed):
-            return self.check_page(job, number, t["changed_meanwhile"], alert=True)
-        before = {entry.key: entry for entry in collect(fixed, result.source)}
-        changes = {key: value for key, value in fields.items()
-                   if key not in ("version", "accept") and not key.startswith(("show-", "describe-"))}
-        show = {key[len("show-"):]: fields.get("describe-" + key[len("show-"):], "")
-                for key, value in fields.items() if key.startswith("show-") and value}
-        try:
-            changed = apply(fixed, changes, show)
-        except EditError as error:
-            reason = {"empty": "empty_text", "language": "bad_language", "empty_picture": "empty_picture"}.get(
-                str(error), "cannot_show")
-            return self.check_page(job, number, t[reason], alert=True)
-        if fields.get("accept"):
-            result.checked.add(fields["accept"])
-        result.preview = ""
-        if result.report is not None and _remember_review(result.report, before, changes, show, fields.get("accept", "")):
-            self._write_report(job, number, result)
-        if "PDFAccessGuru.zip" in job.files:
-            self._zip_all(job)
-        return self.check_page(job, number, t["saved"])
+        return hidden_picture_png(fixed, key) if key.startswith("img-") else picture(fixed, key)
 
     def preview_page(self, job: Job, number: int) -> bytes:
         from pdfaccessguru.webapp.preview import preview_html
@@ -754,7 +1057,10 @@ class App:
         result = job.results[number - 1]
         if not result.preview:
             result.preview = preview_html(self._fixed(job, result), job.language)
+        review = f'<a href="/{self.token}/job/{job.job_id}/check/{number}">{html.escape(t["check_link"])}</a>'
+        to_review = html.escape(t["preview_to_review"]).replace("{link}", review)
         body = (f"<h1>{html.escape(t['preview_title'].format(name=result.name))}</h1><p class=\"lead\">{t['preview_intro']}</p>"
+                f"<p>{to_review}</p>"
                 f"<section class=\"card\">{result.preview}</section>"
                 f"<p><a href=\"/{self.token}/job/{job.job_id}\">{t['back']}</a></p>")
         return page(job.language, t["preview_title"].format(name=result.name), body, token=self.token)
@@ -871,17 +1177,20 @@ def _handler(app: App):
 
         def _send(self, status: int, body: bytes, content_type: str = "text/html; charset=utf-8",
                   extra: dict[str, str] | None = None) -> None:
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; "
-                                                        "script-src 'unsafe-inline'; img-src 'self'")
-            for key, value in (extra or {}).items():
-                self.send_header(key, value)
-            self.end_headers()
-            self.wfile.write(body)
+            try:
+                self.send_response(status)
+                self.send_header("Content-Type", content_type)
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'unsafe-inline'; "
+                                                            "script-src 'unsafe-inline'; img-src 'self'")
+                for key, value in (extra or {}).items():
+                    self.send_header(key, value)
+                self.end_headers()
+                self.wfile.write(body)
+            except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+                pass          # the browser gave up on this request (e.g. a second click); nothing to show in the terminal
 
         def _redirect(self, location: str) -> None:
             self._send(303, b"", extra={"Location": location})
@@ -938,16 +1247,16 @@ def _handler(app: App):
                 number = int(parts[3]) if len(parts) >= 4 and parts[3].isdigit() else 0
                 ready = job.state == "done" and 1 <= number <= len(job.results) and job.results[number - 1].state == "done"
                 if len(parts) == 4 and parts[2] == "check" and ready:
-                    self._send(200, app.check_page(job, number))
+                    self._send(200, app.review_page(job, number))
+                    return
+                if len(parts) == 5 and parts[2] == "check" and parts[4] == "status" and ready:
+                    self._send(200, json.dumps(app.review_status(job, number)).encode(), "application/json")
                     return
                 if len(parts) == 4 and parts[2] == "preview" and ready:
                     self._send(200, app.preview_page(job, number))
                     return
                 if len(parts) == 5 and parts[2] == "picture" and ready and parts[4].endswith(".png"):
-                    from pdfaccessguru.webapp.review import hidden_picture_png, picture
-                    key = parts[4][:-4]
-                    fixed = app._fixed(job, job.results[number - 1])
-                    data = hidden_picture_png(fixed, key) if key.startswith("img-") else picture(fixed, key)
+                    data = app.picture_png(job, number, parts[4][:-4])
                     if data:
                         self._send(200, data, "image/png")
                         return
@@ -988,18 +1297,29 @@ def _handler(app: App):
                 from pdfaccessguru.utils.environment_variables import remove_api_keys, save_api_key
 
                 language = "de" if parse_qs(urlparse(self.path).query).get("lang") == ["de"] else "en"
+                script = "application/json" in self.headers.get("Accept", "")     # the page's script: no reload
                 if parts == ["key"]:
                     length = min(int(self.headers.get("Content-Length", 0)), 4096)
                     fields = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
                     try:
                         save_api_key((fields.get("api_key") or [""])[0])
                     except (ValueError, OSError):
-                        self._send(400, app.form(language, TEXT[language]["key_invalid"], ai_choice="cloud"))
+                        if script:
+                            answer = {"ok": False, "message": TEXT[language]["key_invalid"]}
+                            self._send(400, json.dumps(answer).encode(), "application/json")
+                        else:
+                            self._send(400, app.form(language, TEXT[language]["key_invalid"], ai_choice="cloud"))
                         return
-                    self._redirect(f"/{app.token}/?lang={language}&ai=cloud#tour-2")
+                    if script:
+                        self._send(200, app.key_answer(language, saved=True), "application/json")
+                    else:
+                        self._redirect(f"/{app.token}/?lang={language}&ai=cloud#tour-2")
                     return
                 remove_api_keys()
-                self._redirect(f"/{app.token}/?lang={language}#tour-2")
+                if script:
+                    self._send(200, app.key_answer(language, saved=False), "application/json")
+                else:
+                    self._redirect(f"/{app.token}/?lang={language}#tour-2")
                 return
             if (len(parts) == 4 and parts[0] == "job" and parts[1] in app.jobs and parts[2] == "check"
                     and parts[3].isdigit()):
@@ -1009,7 +1329,8 @@ def _handler(app: App):
                     length = int(self.headers.get("Content-Length", 0))
                     fields = {key: values[0] for key, values in
                               parse_qs(self.rfile.read(length).decode("utf-8", "replace"), keep_blank_values=True).items()}
-                    self._send(200, app.save_checks(job, number, fields))
+                    app.save_review(job, number, fields)            # in the background; the page shows how far it is
+                    self._redirect(f"/{app.token}/job/{job.job_id}/check/{number}")
                     return
             if parts == ["tour-seen"]:
                 mark_tour_seen()

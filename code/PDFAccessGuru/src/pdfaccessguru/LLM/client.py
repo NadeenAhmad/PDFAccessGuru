@@ -143,6 +143,29 @@ def local_models() -> list[str]:
     return sorted(installed, key=lambda name: (rank.get(name.split(":")[0], len(rank)), installed.index(name)))
 
 
+_CAPABILITIES: dict[str, frozenset | None] = {}
+
+
+def model_reads_pictures(name: str) -> bool | None:
+    """
+    Whether an Ollama model on this computer can read pictures, as Ollama itself says (1.1.7, for the model menu):
+    True or False, or None if Ollama does not say (older versions) and the model is not a known picture model.
+    """
+    if name not in _CAPABILITIES:
+        try:
+            response = requests.post(f"{_ollama_url()}/api/show", json={"model": name}, timeout=1.5)
+            response.raise_for_status()
+            capabilities = response.json().get("capabilities")
+            _CAPABILITIES[name] = frozenset(capabilities) if isinstance(capabilities, list) else None
+        except (requests.RequestException, ValueError, AttributeError):
+            _CAPABILITIES.pop(name, None)                 # asked again next time
+            return True if name.split(":")[0] in _OLLAMA_VISION else None
+    capabilities = _CAPABILITIES[name]
+    if capabilities is None:
+        return True if name.split(":")[0] in _OLLAMA_VISION else None
+    return "vision" in capabilities
+
+
 def local_model() -> str:
     """The Ollama model this computer would use (pictures first), or "" if Ollama has none. For the app."""
     installed = _ollama_models(_ollama_url())

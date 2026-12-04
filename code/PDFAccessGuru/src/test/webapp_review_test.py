@@ -83,6 +83,27 @@ def test_the_preview_reads_like_a_screen_reader(tmp_path):
     assert preview.index("Results</span></h2>") < preview.index("[Picture:") < preview.index("Figure 1")
 
 
+def _review_page(app, path: str) -> str:  # noqa: F811
+    """The review page; if it is still being prepared (a progress page), wait as the page's script does."""
+    page = _request(app, "GET", path)[2].decode()
+    for _ in range(600):
+        if 'id="review-said"' not in page:
+            return page
+        state = json.loads(_request(app, "GET", path + "/status")[2])
+        if state["state"] != "running":
+            page = _request(app, "GET", path)[2].decode()
+        else:
+            time.sleep(0.1)
+    raise AssertionError("the review page was not ready in time")
+
+
+def _save(app, path: str, body: bytes) -> str:  # noqa: F811
+    """Save on the review page: the answer leads back to the review page (1.1.7: saved in the background)."""
+    status, headers, _ = _request(app, "POST", path, body, {"Content-Type": "application/x-www-form-urlencoded"})
+    assert status == 303 and headers["Location"] == path
+    return _review_page(app, path)
+
+
 def test_the_app_lets_people_check_change_and_preview(app):  # noqa: F811
     pdf = (RESOURCES / "veraPDF_corpus/7.3-t01-fail-a.pdf").read_bytes()
     status, headers = _upload(app, pdf, language_ui="en", review="on")
@@ -93,7 +114,7 @@ def test_the_app_lets_people_check_change_and_preview(app):  # noqa: F811
     check = re.search(r'href="([^"]+/check/1)"', page).group(1)
     preview = re.search(r'href="([^"]+/preview/1)"', page).group(1)
 
-    form = _request(app, "GET", check)[2].decode()
+    form = _review_page(app, check)
     assert form.count("<h1>") == 1
     fields = set(re.findall(r'<(?:textarea|input type="text")[^>]*\bid="([^"]+)"', form))
     assert "title" in fields and "lang" in fields and set(re.findall(r'<label for="([^"]+)"', form)) >= fields
@@ -101,7 +122,7 @@ def test_the_app_lets_people_check_change_and_preview(app):  # noqa: F811
     values = {"version": re.search(r'name="version" value="([^"]+)"', form).group(1), "accept": "pictures",
               "title": "Test page", "lang": "en", picture_key: "Company logo"}
     body = urlencode(values).encode()
-    saved = _request(app, "POST", check, body, {"Content-Type": "application/x-www-form-urlencoded"})[2].decode()
+    saved = _save(app, check, body)
     assert "Saved. The new PDF and the report now include your changes." in saved
     assert "Picture descriptions (1) – reviewed" in saved and "Company logo" in saved
     assert "still shows the texts as the tool wrote them" not in saved
@@ -115,8 +136,12 @@ def test_the_app_lets_people_check_change_and_preview(app):  # noqa: F811
     assert "- Title: changed by you to “Test page”" in report
     assert "(reviewed by you)" in report and "Changed by you to: “Company logo”" in report
     assert _to_review(page) < to_review_before
-    again = _request(app, "POST", check, body, {"Content-Type": "application/x-www-form-urlencoded"})[2].decode()
+    again = _save(app, check, body)                                              # the same form again: a second click
+    assert "changed in the meantime" not in again and "Saved." not in again      # (1.1.7) ignored, nothing applied
+    older = urlencode({**values, picture_key: "Something else"}).encode()
+    again = _save(app, check, older)
     assert 'role="alert"' in again and "changed in the meantime" in again        # an old form is not applied
+    assert "Something else" not in again
 
     shown = _request(app, "GET", preview)[2].decode()
     assert shown.count("<h1>") == 1 and "[Picture: Company logo]" in shown
