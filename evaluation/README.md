@@ -218,6 +218,35 @@ its 4 links, 38% say where they go, 38% partly, 25% not; its title describes the
 - PDFAccessGuru is significantly better than the original, Acrobat Pro and opendataloader-pdf on links (p ≤ 0.001),
   titles (p ≤ 0.031) and language (p < 0.001).
 
+### 8. What reaches assistive technologies?
+
+A file can pass the checker and still reach a screen reader badly, because a PDF viewer has to interpret its tags. So
+every original and every output was also read with pdf.js 4.10.38, the PDF viewer of Firefox, exactly as it builds the
+accessibility tree that screen readers use.
+
+**The 156 untagged files** (Kumar and SafeDocs):
+
+| Version | Headings | Pictures with alt text that says something | Tables with header cells | Language | Title |
+|---|---|---|---|---|---|
+| Original | 0% of files | – | – | 13% | 45% |
+| Acrobat Pro | 65% (43% of them skip a level) | 1% (98% have none) | 67% | 13% | 44% |
+| opendataloader-pdf | 79% | 0% (all "image 1", "image 2", ...) | 98% | 13% | 44% |
+| PDFAccessGuru without AI | 81% (none skips a level) | 47% | 87% | **100%** | **92%** |
+| PDFAccessGuru with AI | 81% (none skips a level) | **100%** | 87% | **100%** | **92%** |
+
+- In every fixed file that has text, the viewer finds its structure, and nearly all of the text belongs to it.
+- 19 untagged files have no text the viewer can read (for example scanned pages). PDFAccessGuru does not recognise text
+  in pictures, so a screen reader still gets nothing from them, although they pass the checker.
+- "Says something" only means the alt text is not empty or generic ("image 1", "Figure 6"); how good it is, the judges
+  rated in [section 7](#7-what-do-expert-judges-say).
+- On all 316 files, PDFAccessGuru's weak points from section 5 show up again: because it keeps the tags an author has
+  set, headings reach the viewer in 62% of the files (opendataloader-pdf: 86%) and 44% of the tables have header cells
+  (opendataloader-pdf: 98%).
+- In one tagged SafeDocs file, the index that links the pages to their tags is missing, so the viewer cannot use the
+  tags before or after fixing.
+- This is what one viewer (Firefox) passes on. Other viewers and screen readers may interpret the same tags
+  differently, and no screen-reader user tested the files.
+
 ### Where the results are
 
 | Question | Results |
@@ -229,6 +258,7 @@ its 4 links, 38% say where they go, 38% partly, 25% not; its title describes the
 | 5. Benchmark errors | [`results/kumar-criteria/summary.md`](results/kumar-criteria/summary.md) |
 | 6. Cost and time | [`logs/costs.csv`](logs/costs.csv), and the `seconds` column of every table |
 | 7. Expert judgement | [`results/expert-judgement/summary.md`](results/expert-judgement/summary.md), every answer in [`results/expert-judgement/`](results/expert-judgement) |
+| 8. What reaches assistive technologies | [`results/screen-reader/summary.md`](results/screen-reader/summary.md), per file and version in [`results/screen-reader/files.csv`](results/screen-reader/files.csv) |
 | Significance of all differences | [`results/significance/summary.md`](results/significance/summary.md), every test in [`results/significance/tests.csv`](results/significance/tests.csv) |
 
 **AI used:** Gemma 4 26B (`google/gemma-4-26b-a4b-it`) on all sets and GPT-6 Luna (`openai/gpt-6-luna`) on the Kumar
@@ -252,7 +282,7 @@ set, both online through OpenRouter, with descriptions at the level "standard". 
 
 **You need:** Python 3.13, [uv](https://docs.astral.sh/uv/), git, and about 7 GB of disk space. `run_all.sh` installs
 PDFAccessGuru with Java and veraPDF. Optional: an OpenRouter API key for the AI settings (`OPENROUTER_API_KEY`), Java on
-the PATH for opendataloader-pdf, and Acrobat Pro for its baseline.
+the PATH for opendataloader-pdf, and Acrobat Pro for its baseline; Node.js 20 or newer for the screen-reader check (section 8).
 
 ```sh
 # 1. Test files
@@ -276,6 +306,12 @@ evaluation/work/venv/bin/python evaluation/problem_kinds.py
 python evaluation/pave_auto_check.py
 python evaluation/score_expert.py            # the judges' answers -> results/expert-judgement/summary.md
 python evaluation/significance.py            # paired tests of every difference -> results/significance/summary.md
+
+# 4. What reaches assistive technologies (pdf.js, Firefox's PDF viewer; about 2 minutes)
+(cd evaluation/screen-reader && npm ci)       # pdf.js 4.10.38, pinned in package-lock.json
+python evaluation/screen_reader_list.py      # every original and output -> work/screen-reader/list.csv
+node evaluation/screen-reader/screen_reader_view.mjs evaluation/work/screen-reader/list.csv evaluation/work/screen-reader/view.jsonl
+python evaluation/screen_reader_summary.py   # -> results/screen-reader/summary.md and files.csv
 ```
 
 The times are for the computer used: a MacBook Pro (Intel Core i9-9880H, 8 cores, 32 GB, macOS 15.5), 3 files at a
@@ -297,6 +333,7 @@ scripts. The full run was not repeated.
 | [`results/kumar-criteria/`](results/kumar-criteria) | Kumar et al.'s criteria per file and tool, and how far the automatic check agrees with the experts' labels |
 | [`results/pave/`](results/pave) | The 4 PAVE documents: selection and automatic check per tool |
 | [`results/expert-judgement/`](results/expert-judgement) | The judges' answers (judges A and B; the tool of every version is given) and their scores |
+| [`results/screen-reader/`](results/screen-reader) | What Firefox's PDF viewer passes to assistive technologies, per file and version, and summed |
 | [`results/significance/`](results/significance) | Paired tests of every difference in the tables above (`tests.csv`: every test with its raw and corrected p) |
 | [`rating-site-sample/`](rating-site-sample) | The rating site as the judges saw it, with 6 Kumar files ([open it online](https://nadeenahmad.github.io/PDFAccessGuru/evaluation/rating-site-sample/); answers are not sent anywhere) |
 | [`results/sets/`](results/sets), [`results/pictures/`](results/pictures) | The lists of test files and pictures |
@@ -328,6 +365,7 @@ by git; other folders can be set with `PDFACCESSGURU_EVAL_DATA` and `PDFACCESSGU
 | Rating site | `build_rating_netlify.py`, `build_parts_23.py`, `rating_*.html` | The blind rating site for the judges |
 | Expert judgement | `score_expert.py` | Scores of the judges' answers: pictures, PAVE criteria, links, titles and language |
 | Significance | `significance.py` | Paired tests (Wilcoxon, McNemar, Holm) of every difference in the README tables; standard library only |
+| Assistive technologies | `screen_reader_list.py`, `screen-reader/screen_reader_view.mjs`, `screen_reader_summary.py` | Every original and output read with pdf.js (Firefox's PDF viewer): headings, alt text, table header cells, language, title |
 
 ## References
 
