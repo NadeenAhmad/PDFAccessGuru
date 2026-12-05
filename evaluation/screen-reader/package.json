@@ -1,0 +1,9 @@
+{
+  "name": "pdfaccessguru-screen-reader-view",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "pdfjs-dist": "4.10.38"
+  },
+  "description": "What Firefox's PDF viewer (pdf.js) passes to assistive technologies, before and after repair"
+}
