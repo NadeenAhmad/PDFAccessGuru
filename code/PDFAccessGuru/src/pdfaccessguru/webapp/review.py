@@ -34,6 +34,10 @@ class Entry:
     page: int | None = None   # 1-based
     context: str = ""         # caption, nearby text, link target or field name, to compare with
     has_picture: bool = False
+    # 1.1.9: the same as (kind, text) pairs, shown apart from the description on the review page so text from the
+    # document is never mistaken for the description or for the tool's own words; kinds: caption, nearby,
+    # link_text, goes_to, field_name
+    sources: list = field(default_factory=list)
 
 
 def version(path: Path) -> str:
@@ -152,9 +156,10 @@ def collect(fixed: Path, original: Path, progress=None, boxes: dict | None = Non
                 key = _key(element, "Alt")
                 if box is not None and boxes is not None:
                     boxes[key] = box
+                sources = _nearby_sources(pdf, layout, parent, index)
                 entries.append(Entry(key, "pictures" if role == "Figure" else "formulas", text,
                                      page=box.page + 1 if box else page_numbers.get(page.objgen) if isinstance(page, Dictionary) else None,
-                                     context=_nearby_text(pdf, layout, parent, index), has_picture=box is not None))
+                                     context=_as_context(sources), has_picture=box is not None, sources=sources))
             if progress:
                 progress(done, len(items))
         with fitz.open(fixed) as document:
@@ -171,28 +176,47 @@ def collect(fixed: Path, original: Path, progress=None, boxes: dict | None = Non
                     text = str(value).strip() if isinstance(value, pikepdf.String) else ""
                     if text in existing and text:
                         continue
+                    sources = _annotation_sources(document, number, annotation, target)
                     entries.append(Entry(_key(target, field.lstrip("/")), "links" if field == "/Contents" else "fields",
-                                         text, page=number, context=_annotation_context(document, number, annotation, target)))
+                                         text, page=number, context=_as_context(sources), sources=sources))
     return entries
 
 
-def _nearby_text(pdf, layout, parent, index) -> str:
-    """The caption of a picture, or else the text just before or after it."""
+_CONTEXT_LABELS = {"caption": "Caption", "nearby": "Nearby text", "link_text": "Text on the page",
+                   "goes_to": "Goes to", "field_name": "Field name"}
+
+
+def _as_context(sources: list) -> str:
+    return ". ".join(f"{_CONTEXT_LABELS[kind]}: {text}" for kind, text in sources)
+
+
+def _nearby_sources(pdf, layout, parent, index) -> list:
+    """The caption of a picture, or else the text just before or after it, as [(kind, text)]; 1.1.9: whole
+    sentences, never cut inside one."""
+    from pdfaccessguru.whole_sentences import whole_sentences
+
     siblings = _kids(parent)
     for offset in (1, -1, 2, -2):
         position = index + offset
         if 0 <= position < len(siblings) and isinstance(siblings[position], Dictionary) and "/S" in siblings[position]:
             text = layout.text(siblings[position])
             if text:
-                label = "Caption" if _role(pdf, siblings[position]) == "Caption" else "Nearby text"
-                return f"{label}: {text[:_MAX_CONTEXT]}"
-    return ""
+                kind = "caption" if _role(pdf, siblings[position]) == "Caption" else "nearby"
+                return [(kind, whole_sentences(" ".join(text.split()), _MAX_CONTEXT))]
+    return []
 
 
-def _annotation_context(document, number: int, annotation, target) -> str:
+def _nearby_text(pdf, layout, parent, index) -> str:
+    return _as_context(_nearby_sources(pdf, layout, parent, index))
+
+
+def _annotation_sources(document, number: int, annotation, target) -> list:
+    """What a link or form field shows in the document, as [(kind, text)]."""
+    from pdfaccessguru.whole_sentences import whole_sentences
+
     if annotation.get("/Subtype") == Name.Widget:
         name = target.get("/T")
-        return f"Field name: {name}" if name is not None else ""
+        return [("field_name", str(name))] if name is not None else []
     from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.links import link_text_and_sentence
 
     parts = []
@@ -202,15 +226,17 @@ def _annotation_context(document, number: int, annotation, target) -> str:
         visible, sentence = link_text_and_sentence(document[number - 1], annotation)
         shown = sentence or visible
         if shown:
-            if len(shown) > _MAX_CONTEXT:
-                shown = shown[:_MAX_CONTEXT].rsplit(" ", 1)[0]
-            parts.append(f"Text on the page: {shown.rstrip(' .')}")
+            parts.append(("link_text", whole_sentences(shown, _MAX_CONTEXT).rstrip(" .")))   # 1.1.9: never cut
     action = annotation.get("/A")
     if isinstance(action, Dictionary) and action.get("/URI") is not None:
-        parts.append(f"Goes to: {str(action.URI)[:_MAX_CONTEXT]}")
+        parts.append(("goes_to", str(action.URI)))                                      # 1.1.9: the whole address
     elif annotation.get("/Dest") is not None or (isinstance(action, Dictionary) and action.get("/S") == Name.GoTo):
-        parts.append("Goes to: a place in this document")
-    return ". ".join(parts)
+        parts.append(("goes_to", "a place in this document"))
+    return parts
+
+
+def _annotation_context(document, number: int, annotation, target) -> str:
+    return _as_context(_annotation_sources(document, number, annotation, target))
 
 
 def picture(fixed: Path, key: str) -> bytes | None:

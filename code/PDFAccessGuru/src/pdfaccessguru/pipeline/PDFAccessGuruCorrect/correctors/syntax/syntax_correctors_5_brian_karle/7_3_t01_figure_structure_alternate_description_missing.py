@@ -1,4 +1,5 @@
 import re
+import unicodedata
 import io
 import hashlib
 import json
@@ -42,11 +43,17 @@ class _FigureCorrectionCache:
     alt_text_by_request: dict[str, str]
     abbreviations: list[str] | None = None
     words_by_index: dict | None = None        # 1.1.8: the words of each page with their places, read once
+    mupdf: object | None = None               # 1.1.9: the snapshot in MuPDF, for the text near a picture
 
     def __del__(self) -> None:
         """Release the cached pdfplumber document when its pikepdf owner is gone."""
         try:
             self.extracted_pdf.close()
+        except Exception:
+            pass
+        try:
+            if self.mupdf is not None:
+                self.mupdf.close()
         except Exception:
             pass
         try:
@@ -130,7 +137,7 @@ def correct_figure_structure_alternate_description_missing(
     how = "by an AI model" if written_by_ai else "from the text around the picture (no AI)"
     report_review(
         f"This picture description was written {how}: '{validated_alt_text}'. Please check it.",
-        context=_caption_or_nearby_text(rendered_figure.page_text),
+        context=_text_near_figure(rendered_figure) or _caption_or_nearby_text(rendered_figure.page_text),
         image_png=rendered_figure.image.image_data,
         page=rendered_figure.page_index + 1,
     )
@@ -507,15 +514,61 @@ def _render_figure_context(
 _CAPTION_START = re.compile(r"^\s*(fig(ure)?\.?|abb(ildung)?\.?|image|bild|chart|diagram)\s*\d", re.IGNORECASE)
 
 
+_LIGATURES = {code: unicodedata.normalize("NFKC", chr(code)) for code in range(0xFB00, 0xFB07)}
+
+
+def _text_near_figure(rendered_figure: _RenderedFigure) -> str | None:
+    """1.1.9, for the review list: the caption closest to the picture, or else the last sentence just above it and
+    the first sentence just below it, in the same column (not the start of the page). Read with MuPDF, which keeps
+    the spaces between words; page numbers and other lone numbers are left out."""
+    from pdfaccessguru.whole_sentences import sentences, whole_sentences
+
+    if rendered_figure.pdf is None:
+        return None
+    try:
+        import pymupdf
+
+        cache = _get_figure_correction_cache(rendered_figure.pdf)
+        if cache.mupdf is None:
+            cache.mupdf = pymupdf.open(stream=cache.snapshot.getvalue(), filetype="pdf")
+        blocks = [block for block in cache.mupdf[rendered_figure.page_index].get_text("blocks") if block[6] == 0]
+    except Exception:
+        return None
+    x0, top, x1, bottom = rendered_figure.crop_bbox
+    above, below = [], []
+    for bx0, by0, bx1, by1, text, *_ in blocks:
+        text = " ".join(text.translate(_LIGATURES).split())
+        if not text or not re.search(r"[^\W\d_]{2,}", text):             # page numbers, lone symbols
+            continue
+        if min(bx1, x1) - max(bx0, x0) <= 0:                             # another column
+            continue
+        if by0 >= bottom - 2 and by0 - bottom <= 80:
+            below.append((by0 - bottom, text))
+        elif by1 <= top + 2 and top - by1 <= 80:
+            above.append((top - by1, text))
+    captions = [entry for entry in above + below if _CAPTION_START.match(entry[1])]
+    if captions:
+        return "Caption: " + whole_sentences(min(captions)[1], 300)
+    parts = []
+    if above:
+        parts.append((sentences(min(above)[1]) or [""])[-1])           # the sentence right above the picture
+    if below:
+        parts.append(whole_sentences(min(below)[1], 150))              # the first sentence right below it
+    text = " ".join(part for part in parts if part)
+    return "Nearby text: " + text if text else None
+
+
 def _caption_or_nearby_text(page_text: object, max_length: int = 300) -> str | None:
     """A figure caption from the page text if one is found, otherwise the start of the nearby text."""
     if not isinstance(page_text, str) or not page_text.strip():
         return None
+    from pdfaccessguru.whole_sentences import whole_sentences
+
     lines = [line.strip() for line in page_text.splitlines() if line.strip()]
     for line in lines:
         if _CAPTION_START.match(line):
-            return "Caption: " + line[:max_length]
-    return "Nearby text: " + " ".join(lines)[:max_length]
+            return "Caption: " + whole_sentences(line, max_length)        # 1.1.9: never cut inside a sentence
+    return "Nearby text: " + whole_sentences(" ".join(lines), max_length)
 
 
 def _validate_alt_text(

@@ -69,11 +69,11 @@ def test_review_list_is_optional_and_pictures_can_be_switched_off():
 
     with_pictures = build_customer_report_markdown(report, include_review_list=True, include_pictures=True)
     assert "![Picture from page 12." in with_pictures
-    assert "Compare with the caption: Figure 3" in with_pictures
+    assert "From the document, to compare with (not part of the description): caption “Figure 3" in with_pictures
 
     without_pictures = build_customer_report_markdown(report, include_review_list=True, include_pictures=False)
     assert "![" not in without_pictures
-    assert "Compare with the caption: Figure 3" in without_pictures  # still checkable without seeing the page
+    assert "caption “Figure 3" in without_pictures  # still checkable without seeing the page
 
 
 def test_new_problems_are_shown_instead_of_negative_fixes():
@@ -89,3 +89,19 @@ def test_pdf_report_contains_the_review_picture():
         assert sum(len(page.get_images()) for page in pdf) == 1
     with fitz.open(stream=build_customer_report_pdf(report, include_review_list=True, include_pictures=False)) as pdf:
         assert sum(len(page.get_images()) for page in pdf) == 0
+
+
+def test_the_tools_note_about_tags_has_its_own_plain_group():
+    from pdfaccessguru.reporting.review_list import build_review_groups, review_list_markdown
+
+    report = {"phases": [{"name": "correction", "corrections": [
+        {"violation_name": "missing-struct-tree-root-entry",
+         "lines": [{"level": "review", "message": "The tool added the tags itself."}]}]}]}
+    groups = build_review_groups(report)
+    assert [g.key for g in groups] == ["tags"]
+    text = "\n".join(review_list_markdown(groups))
+    assert "### Reading order and headings" in text and "See the reading order (view only)" in text
+    assert "- The tool added the tags itself." in text
+    assert "Other names" not in text and "The tool wrote: " not in text and "Page not known" not in text
+    german = "\n".join(review_list_markdown(groups, language="de"))
+    assert "Lesereihenfolge und Überschriften" in german and "Das Werkzeug hat die Tags selbst gesetzt." in german

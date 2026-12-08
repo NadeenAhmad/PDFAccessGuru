@@ -241,8 +241,21 @@ TEXT = {
         "opening": "Opening …",
         "check_title": "Review the tool's choices: {name}",
         "check_intro": "The tool wrote these texts and made these choices by itself. Correct anything that is wrong, then save. Your changes go "
-                       "straight into the new PDF. To review a text, compare it with the text under its name "
-                       "(the caption, the text nearby, or where a link goes).",
+                       "straight into the new PDF. To review a text, compare it with what the document says, shown in "
+                       "the framed box above it (the caption, the text nearby, or where a link goes).",
+        "from_doc": "From the document, to compare with (not part of the description):",
+        "from_caption": "Caption",
+        "from_nearby": "Text nearby",
+        "from_nearby_pictures": "Text near the picture",
+        "from_nearby_formulas": "Text near the formula",
+        "from_link_text": "Text around the link",
+        "from_goes_to": "The link goes to",
+        "from_here": "a place in this document",
+        "from_field_name": "Name of the field",
+        "describe_pictures": "Description that screen readers read instead of the picture",
+        "describe_formulas": "Description that screen readers read instead of the formula",
+        "describe_links": "Description that screen readers read for the link",
+        "describe_fields": "Description that screen readers read for the field",
         "checked": "reviewed",
         "group_document": "Title and language of the document",
         "group_pictures": "Picture descriptions ({n})",
@@ -256,10 +269,10 @@ TEXT = {
         "label_formulas": "Formula on page {page}",
         "label_links": "Link on page {page}",
         "label_fields": "Form field on page {page}",
-        "accept_pictures": "Save, and mark all picture descriptions as reviewed",
-        "accept_formulas": "Save, and mark all formula descriptions as reviewed",
-        "accept_links": "Save, and mark all link descriptions as reviewed",
-        "accept_fields": "Save, and mark all form field descriptions as reviewed",
+        "reviewed_pictures": "I have checked all picture descriptions",
+        "reviewed_formulas": "I have checked all formula descriptions",
+        "reviewed_links": "I have checked all link descriptions",
+        "reviewed_fields": "I have checked all form field descriptions",
         "nothing_written": "The tool did not write any other texts for this file.",
         "save": "Save my changes",
         "back": "Back to the results",
@@ -514,7 +527,21 @@ TEXT = {
         "check_title": "Entscheidungen durchsehen: {name}",
         "check_intro": "Diese Texte und Entscheidungen stammen vom Werkzeug selbst. Korrigieren Sie, was nicht stimmt, und "
                        "speichern Sie. Ihre Änderungen kommen direkt in die neue PDF. Zum Durchsehen vergleichen Sie den "
-                       "Text mit dem Text unter seinem Namen (Bildunterschrift, Text in der Nähe oder Linkziel).",
+                       "Text mit dem, was im Dokument steht, im umrahmten Feld darüber (Bildunterschrift, Text in der "
+                       "Nähe oder Linkziel).",
+        "from_doc": "Aus dem Dokument, zum Vergleich (nicht Teil der Beschreibung):",
+        "from_caption": "Bildunterschrift",
+        "from_nearby": "Text in der Nähe",
+        "from_nearby_pictures": "Text in der Nähe des Bildes",
+        "from_nearby_formulas": "Text in der Nähe der Formel",
+        "from_link_text": "Text um den Link",
+        "from_goes_to": "Der Link führt zu",
+        "from_here": "einer Stelle in diesem Dokument",
+        "from_field_name": "Name des Feldes",
+        "describe_pictures": "Beschreibung, die Screenreader statt des Bildes vorlesen",
+        "describe_formulas": "Beschreibung, die Screenreader statt der Formel vorlesen",
+        "describe_links": "Beschreibung, die Screenreader für den Link vorlesen",
+        "describe_fields": "Beschreibung, die Screenreader für das Feld vorlesen",
         "checked": "durchgesehen",
         "group_document": "Titel und Sprache des Dokuments",
         "group_pictures": "Bildbeschreibungen ({n})",
@@ -528,10 +555,10 @@ TEXT = {
         "label_formulas": "Formel auf Seite {page}",
         "label_links": "Link auf Seite {page}",
         "label_fields": "Formularfeld auf Seite {page}",
-        "accept_pictures": "Speichern und alle Bildbeschreibungen als durchgesehen markieren",
-        "accept_formulas": "Speichern und alle Formelbeschreibungen als durchgesehen markieren",
-        "accept_links": "Speichern und alle Linkbeschreibungen als durchgesehen markieren",
-        "accept_fields": "Speichern und alle Beschreibungen von Formularfeldern als durchgesehen markieren",
+        "reviewed_pictures": "Ich habe alle Bildbeschreibungen durchgesehen",
+        "reviewed_formulas": "Ich habe alle Formelbeschreibungen durchgesehen",
+        "reviewed_links": "Ich habe alle Linkbeschreibungen durchgesehen",
+        "reviewed_fields": "Ich habe alle Beschreibungen von Formularfeldern durchgesehen",
         "nothing_written": "Das Werkzeug hat für diese Datei keine weiteren Texte geschrieben.",
         "save": "Meine Änderungen speichern",
         "back": "Zurück zu den Ergebnissen",
@@ -651,7 +678,6 @@ button:disabled { opacity: .55; cursor: not-allowed; }
 .first-step h2 { margin-top: 0; display: flex; align-items: center; gap: .7rem; }
 .first-step .status { margin: .8rem 0 0; }
 .first-step form { margin: .8rem 0 .4rem; }
-.links a.main { border-color: var(--teal); background: var(--ok-bg); }       /* the review: the main next step */
 .links a[aria-disabled="true"] { cursor: progress; }
 .status { background: var(--ok-bg); color: var(--ok-ink); padding: .9rem 1.1rem; border-radius: .7rem; margin: 0 0 1.25rem; }
 .alert { background: var(--card); border: 2px solid var(--error); color: var(--error); padding: .9rem 1.1rem;
@@ -683,13 +709,21 @@ progress { width: 100%; height: 1.5rem; accent-color: var(--teal); }
 .numbers dt { color: var(--muted); font-size: 1rem; }
 .numbers dd { margin: 0; font-size: 2.2rem; font-weight: 700; color: var(--navy); line-height: 1.2; }
 .links { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; }
-.links a { display: block; padding: .8rem 1rem; border: 2px solid var(--soft); border-radius: .7rem; font-weight: 700;
-           text-decoration: none; }
+.links a { display: flex; gap: .8rem; align-items: flex-start; padding: .8rem 1rem; border: 2px solid var(--soft);
+           border-radius: .7rem; font-weight: 700; text-decoration: none; }
+.links .icon { flex: none; width: 1.5rem; height: 1.5rem; margin-top: .1rem; }
 .links a:hover { border-color: var(--teal); }
 .links .note { display: block; font-weight: 400; color: var(--muted); font-size: 1rem; }
 summary { cursor: pointer; font-weight: 700; padding: .4rem 0; color: var(--link); }
 details { margin: .5rem 0 0; }
 .entry { margin: 0 0 1.4rem; }
+.entry-head { font-size: 1.1rem; margin: 1rem 0 .5rem; }
+.from-doc { background: var(--paper); color: var(--ink); border: 1px solid var(--soft); border-left: .35rem solid var(--teal);
+            border-radius: .5rem; padding: .55rem .8rem; margin: .5rem 0 .8rem; }
+.from-doc p { margin: .15rem 0; }
+.from-doc .from-doc-head { font-size: .95rem; font-weight: 600; color: var(--muted); }
+.from-doc-kind { font-weight: 600; }
+.from-doc q { font-style: italic; }
 .entry label { display: block; }
 .entry img { display: block; max-width: 100%; max-height: 260px; margin: .4rem 0; border: 1px solid var(--soft); border-radius: .4rem; }
 table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
@@ -753,7 +787,7 @@ button.plain { background: none; border-color: transparent; color: var(--link); 
 @media (prefers-reduced-motion: no-preference) { .tour-spot { transition: top .25s, left .25s, width .25s, height .25s; } }
 @media (max-width: 40rem) { dialog.tour { top: auto !important; bottom: 1rem; left: 1rem !important; width: calc(100% - 2rem); } }
 @media (max-width: 40rem) { h1 { font-size: 1.7rem; } .card { padding: 1rem; } button.big { width: 100%; justify-content: center; } }
-@media (forced-colors: active) { .num, .badge, .choice, .card { border: 1px solid CanvasText; } }
+@media (forced-colors: active) { .num, .badge, .choice, .card, .from-doc { border: 1px solid CanvasText; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 """
 
@@ -776,6 +810,15 @@ def _logo() -> str:
 
 
 LOGO = _logo()
+
+# 1.1.9: small symbols next to links (hidden from screen readers; the link text says it all), in the link colour
+_SVG = ('<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" '
+        'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">{}</svg>')
+ICONS = {
+    "download": _SVG.format('<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M4 19h16"/>'),
+    "edit": _SVG.format('<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M14 6l4 4"/>'),
+    "view": _SVG.format('<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'),
+}
 
 
 def choice(kind: str, name: str, value: str, ident: str, label: str, lines: list[str], checked: bool = False,

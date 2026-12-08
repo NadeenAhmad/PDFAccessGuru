@@ -180,11 +180,11 @@ def test_pictures_on_the_review_page_come_from_the_prepared_copy(app, done_job, 
 def test_the_review_and_the_reading_order_are_clearly_different(app, done_job):  # noqa: F811
     job, job_path, check = done_job
     page = _request(app, "GET", job_path)[2].decode()
-    review_link = re.search(r'<a class="main" href="([^"]+/check/1)">Review and correct the tool\'s choices'
-                            r'<span class="note">Edit picture descriptions', page)
+    review_link = re.search(r'<a class="main" href="([^"]+/check/1)"><svg[^>]*>.*?</svg><span class="text">'
+                            r'Review and correct the tool\'s choices<span class="note">Edit picture descriptions', page)
     assert review_link
-    assert re.search(r'<a href="[^"]+/preview/1">See the reading order \(view only\)<span class="note">[^<]*'
-                     r'Nothing can be changed on this page\.</span>', page)
+    assert re.search(r'<a href="[^"]+/preview/1"><svg[^>]*>.*?</svg><span class="text">See the reading order '
+                     r'\(view only\)<span class="note">[^<]*Nothing can be changed on this page\.</span>', page)
     preview_note = re.search(r'See the reading order \(view only\)<span class="note">([^<]*)', page).group(1)
     assert "picture descriptions" not in preview_note.lower()
     assert 'link.setAttribute("aria-disabled", "true")' in page and json.dumps("Opening …") in page   # a second click waits

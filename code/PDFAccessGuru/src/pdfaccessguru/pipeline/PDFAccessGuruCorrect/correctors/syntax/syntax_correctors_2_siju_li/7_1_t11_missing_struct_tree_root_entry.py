@@ -22,5 +22,4 @@ def correct_missing_struct_tree_root_entry(detected_violation: DetectedViolation
     if result.pages:
         parts = ", ".join(f"{count} {name}" for name, count in sorted(result.elements.items()))
         report_info(f"The file had no tags. Tags were added automatically on {result.pages} page(s): {parts}.")
-        report_review("Tags were added automatically. Please check the reading order and the headings "
-                      "once, for example with the tags panel of your PDF program or with a screen reader.")
+        report_review("The tool added the tags itself.")       # 1.1.9: plain words; the review list says how to check

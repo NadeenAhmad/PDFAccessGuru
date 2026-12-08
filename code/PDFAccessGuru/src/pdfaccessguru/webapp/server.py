@@ -25,7 +25,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlparse
 
 from pdfaccessguru.webapp.markdown_html import markdown_to_html
-from pdfaccessguru.webapp.pages import TEXT, choice, page, tour
+from pdfaccessguru.webapp.pages import ICONS, TEXT, choice, page, tour
 
 MAX_UPLOAD = 300 * 1024 * 1024          # 300 MB
 STATIC = Path(__file__).with_name("static")
@@ -796,9 +796,10 @@ class App:
         t = TEXT[job.language]
         number = job.results.index(result) + 1
         base = f"/{self.token}/job/{job.job_id}"
+        # 1.1.9: both look the same (the review no longer looks already chosen); a pencil and an eye tell them apart
         return f"""<ul class="links">
-  <li><a class="main" href="{base}/check/{number}">{t['check_link']}<span class="note">{t['check_note']}</span></a></li>
-  <li><a href="{base}/preview/{number}">{t['preview_link']}<span class="note">{t['preview_note']}</span></a></li>
+  <li><a class="main" href="{base}/check/{number}">{ICONS['edit']}<span class="text">{t['check_link']}<span class="note">{t['check_note']}</span></span></a></li>
+  <li><a href="{base}/preview/{number}">{ICONS['view']}<span class="text">{t['preview_link']}<span class="note">{t['preview_note']}</span></span></a></li>
 </ul>"""
 
     @staticmethod
@@ -831,10 +832,11 @@ class App:
         size_bytes = job.files[pdf].stat().st_size
         size = f"{size_bytes / 1e6:.1f} MB" if size_bytes >= 1e6 else f"{max(1, round(size_bytes / 1e3))} KB"
         name = pdf.split("/", 1)[1]
+        # 1.1.9: a download symbol on each, so it is clear that a click saves a file
         return f"""<ul class="links">
-  <li><a href="{files}{quote(pdf)}" download>{t['download_pdf_short']}<span class="note">{html.escape(name)}, {size}</span></a></li>
-  <li><a href="{files}{quote(result.files['report_pdf'])}" download>{t['download_report_pdf']}<span class="note">{t['report_pdf_note']}</span></a></li>
-  <li><a href="{files}{quote(result.files['report_md'])}" download>{t['download_report_md']}<span class="note">{t['report_md_note']}</span></a></li>
+  <li><a href="{files}{quote(pdf)}" download>{ICONS['download']}<span class="text">{t['download_pdf_short']}<span class="note">{html.escape(name)}, {size}</span></span></a></li>
+  <li><a href="{files}{quote(result.files['report_pdf'])}" download>{ICONS['download']}<span class="text">{t['download_report_pdf']}<span class="note">{t['report_pdf_note']}</span></span></a></li>
+  <li><a href="{files}{quote(result.files['report_md'])}" download>{ICONS['download']}<span class="text">{t['download_report_md']}<span class="note">{t['report_md_note']}</span></span></a></li>
 </ul>"""
 
 
@@ -903,7 +905,7 @@ class App:
 
     def _save_review(self, job: Job, number: int, result: Result, fields: dict[str, str]) -> None:
         """Write the changes into the PDF and the report; the message is shown on the next review page."""
-        from pdfaccessguru.webapp.review import EditError, apply, collect, version
+        from pdfaccessguru.webapp.review import GROUPS, EditError, apply, collect, version
 
         t, state = TEXT[job.language], result.review
         fixed = self._fixed(job, result)
@@ -915,7 +917,11 @@ class App:
         entries = data.entries if data is not None and data.version == current else collect(fixed, result.source)
         before = {entry.key: entry for entry in entries}
         changes = {key: value for key, value in fields.items()
-                   if key not in ("version", "accept") and not key.startswith(("show-", "describe-"))}
+                   if key not in ("version", "accept") and not key.startswith(("show-", "describe-", "reviewed-"))}
+        # 1.1.9: one save button; a group counts as reviewed when its "I have checked …" box is ticked
+        accepted = [key[len("reviewed-"):] for key, value in fields.items() if key.startswith("reviewed-") and value]
+        if fields.get("accept"):
+            accepted.append(fields["accept"])
         show = {key[len("show-"):]: fields.get("describe-" + key[len("show-"):], "")
                 for key, value in fields.items() if key.startswith("show-") and value}
         try:
@@ -925,10 +931,9 @@ class App:
                 str(error), "cannot_show")
             state.message, state.alert = t[reason], True
             return
-        if fields.get("accept"):
-            result.checked.add(fields["accept"])
+        result.checked.update(group for group in accepted if group in GROUPS)
         result.preview = ""
-        if result.report is not None and _remember_review(result.report, before, changes, show, fields.get("accept", "")):
+        if result.report is not None and _remember_review(result.report, before, changes, show, accepted):
             self._write_report(job, number, result)
         if "PDFAccessGuru.zip" in job.files:
             self._zip_all(job)
@@ -1042,27 +1047,37 @@ class App:
                 label = t["label_" + entry.key] if entry.key in ("title", "lang") else \
                     t["label_" + group].format(page=entry.page or "?")
                 help_id = f"help-{entry.key}"
-                help_text = entry.context or (t["lang_help"] if entry.key == "lang" else "")
-                described = f' aria-describedby="{help_id}"' if help_text else ""
                 parts.append('<div class="entry">')
-                parts.append(f'<label for="{entry.key}">{html.escape(label)}</label>')
-                if help_text:
-                    parts.append(f'<p class="help" id="{help_id}">{html.escape(help_text)}</p>')
-                if entry.has_picture:
-                    parts.append(f'<img src="{back}/picture/{number}/{entry.key}.png" alt="" loading="lazy">')
                 if group == "document":
+                    help_text = entry.context or (t["lang_help"] if entry.key == "lang" else "")
+                    described = f' aria-describedby="{help_id}"' if help_text else ""
+                    parts.append(f'<label for="{entry.key}">{html.escape(label)}</label>')
+                    if help_text:
+                        parts.append(f'<p class="help" id="{help_id}">{html.escape(help_text)}</p>')
                     parts.append(f'<input type="text" id="{entry.key}" name="{entry.key}" value="{html.escape(entry.text)}"{described}>')
                 else:
-                    parts.append(f'<textarea id="{entry.key}" name="{entry.key}" rows="2"{described}>{html.escape(entry.text)}</textarea>')
+                    # 1.1.9: the text from the document (caption, nearby text, link text) in its own framed box,
+                    # apart from the description, so it is not mistaken for the description or for the tool's words
+                    parts.append(f'<h3 class="entry-head" id="head-{entry.key}">{html.escape(label)}</h3>')
+                    if entry.has_picture:
+                        parts.append(f'<img src="{back}/picture/{number}/{entry.key}.png" alt="" loading="lazy">')
+                    described = ""
+                    if entry.sources:
+                        described = f' aria-describedby="{help_id}"'
+                        parts.append(self._from_document(t, group, entry.sources, help_id))
+                    parts.append(f'<label for="{entry.key}" id="label-{entry.key}">{t["describe_" + group]}</label>')
+                    parts.append(f'<textarea id="{entry.key}" name="{entry.key}" rows="2" '
+                                 f'aria-labelledby="head-{entry.key} label-{entry.key}"{described}>{html.escape(entry.text)}</textarea>')
                 parts.append("</div>")
             if group != "document":
-                parts.append(f'<p><button type="submit" name="accept" value="{group}" class="secondary">'
-                             f'{t["accept_" + group]}</button></p>')
+                ticked = " checked" if group in result.checked else ""       # never ticked before the user does
+                parts.append(f'<div class="choice"><input type="checkbox" id="reviewed-{group}" name="reviewed-{group}" '
+                             f'value="1"{ticked}><label for="reviewed-{group}">{t["reviewed_" + group]}</label></div>')
             parts.append("</fieldset>")
         parts.append(self._hidden_section(job, number, data))
         if len(entries) <= 2:
             parts.append(f"<p>{t['nothing_written']}</p>")
-        parts.append(f'<div class="actions"><button type="submit" class="big" name="accept" value="">{t["save"]}</button>'
+        parts.append(f'<div class="actions"><button type="submit" class="big">{t["save"]}</button>'
                      f'<p class="help" id="saving" role="status"></p></div></form>')
         parts.append(f'<p><a href="{back}">{t["back"]}</a></p>')
         script = """<script>
@@ -1083,6 +1098,20 @@ class App:
 })();
 </script>""" % json.dumps(t["review_saving"])
         return page(job.language, t["check_title"].format(name=result.name), "\n".join(parts), script, token=self.token)
+
+    @staticmethod
+    def _from_document(t: dict, group: str, sources: list, box_id: str) -> str:
+        """The framed box with what the document itself says next to a picture, formula, link or field (1.1.9)."""
+        rows = []
+        for kind, text in sources:
+            name = t.get(f"from_{kind}_{group}") or t[f"from_{kind}"]
+            if kind == "goes_to":
+                shown = t["from_here"] if text == "a place in this document" else html.escape(text)
+                rows.append(f'<p><span class="from-doc-kind">{html.escape(name)}:</span> {shown}</p>')
+            else:
+                rows.append(f'<p><span class="from-doc-kind">{html.escape(name)}:</span> <q>{html.escape(text)}</q></p>')
+        return (f'<div class="from-doc" id="{box_id}"><p class="from-doc-head">{html.escape(t["from_doc"])}</p>'
+                + "".join(rows) + "</div>")
 
     def _hidden_section(self, job: Job, number: int, data) -> str:
         """What the tool hid as decoration: pictures can be shown again with a description; hidden
@@ -1210,7 +1239,8 @@ def mark_tour_seen() -> None:
         pass
 
 
-def _remember_review(report: dict, before: dict, changes: dict[str, str], show: dict[str, str], accept: str) -> bool:
+def _remember_review(report: dict, before: dict, changes: dict[str, str], show: dict[str, str],
+                     accept: str | list[str]) -> bool:
     """
     Add what the user changed or reviewed on the review page to report["user_review"], so the
     report can say it (Phase 12c). `before` are the review page's entries before saving. A text
@@ -1240,9 +1270,10 @@ def _remember_review(report: dict, before: dict, changes: dict[str, str], show: 
     if shown:
         review["shown"] += shown
         added = True
-    if accept in APP_GROUPS and APP_GROUPS[accept] not in review["reviewed"]:
-        review["reviewed"].append(APP_GROUPS[accept])
-        added = True
+    for group in [accept] if isinstance(accept, str) else accept:     # 1.1.9: several groups in one save
+        if group in APP_GROUPS and APP_GROUPS[group] not in review["reviewed"]:
+            review["reviewed"].append(APP_GROUPS[group])
+            added = True
     return added
 
 
