@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import io
+import re
+import unicodedata
 from dataclasses import dataclass
 
 import pdfplumber
@@ -44,6 +46,9 @@ class Box:
         return self.x0 <= x <= self.x1 and self.top <= y <= self.bottom
 
 
+_UNREADABLE = re.compile(r"\(cid:\d+\)")           # how pdfplumber shows a letter it cannot read
+
+
 @dataclass
 class _Page:
     signature: str
@@ -82,6 +87,7 @@ class Layout:
                 del Layout._cache[key]
         self._snapshot: bytes | None = None
         self._plumber = None                 # one open document per snapshot (opening is slow)
+        self._mupdf = None                   # 1.1.9: only opened for pages with letters pdfplumber cannot read
 
     def _page(self, index: int) -> _Page | None:
         page_obj = self.pdf.pages[index].obj
@@ -97,6 +103,7 @@ class Layout:
         texts: dict[int, list[str]] = {}
         spaced: dict[int, list[str]] = {}
         last: dict[int, dict] = {}
+        readable = None                      # 1.1.9: letters pdfplumber shows as "(cid:12)", read with MuPDF
         try:
             if self._plumber is None:
                 self._plumber = pdfplumber.open(io.BytesIO(self._snapshot))
@@ -111,6 +118,9 @@ class Layout:
                     if obj.get("object_type") == "char":
                         char = obj.get("text") or ""
                         texts.setdefault(mcid, []).append(char)
+                        if _UNREADABLE.fullmatch(char):          # people never see "(cid:12)" (1.1.9)
+                            readable = readable or self._readable_letters(index, page.chars)
+                            char = readable(obj)
                         # many PDFs have no space characters, only gaps: a space where the gap is wide
                         parts, previous = spaced.setdefault(mcid, []), last.get(mcid)
                         if previous is not None and parts and not parts[-1].isspace() and not char.isspace():
@@ -126,6 +136,45 @@ class Layout:
                        {mcid: "".join(parts) for mcid, parts in spaced.items()})
         self._pages[index] = parsed
         return parsed
+
+    def _readable_letters(self, index: int, plumber_chars: list):
+        """For letters pdfplumber cannot read (ligatures and symbols of some LaTeX fonts): the letter MuPDF reads at
+        the same place, ligatures written out ("ﬁ" -> "fi"); nothing if none is found (1.1.9, texts people read)."""
+        found: list[tuple[float, float, float, float, str]] = []
+        try:
+            import pymupdf
+
+            if self._mupdf is None:
+                self._mupdf = pymupdf.open(stream=self._snapshot, filetype="pdf")
+            page = self._mupdf[index]
+            for block in page.get_text("rawdict").get("blocks", []):
+                for line in block.get("lines", []):
+                    for span in line.get("spans", []):
+                        for glyph in span.get("chars", []):
+                            x0, y0, x1, y1 = glyph["bbox"]
+                            found.append((x0, y0, x1, y1, glyph.get("c", "")))
+        except Exception:
+            found = []
+
+        known = [(float(c["x0"]), float(c["x1"]), float(c["top"])) for c in plumber_chars
+                 if not _UNREADABLE.fullmatch(c.get("text") or "")]
+
+        def same(a0: float, a1: float, b0: float, b1: float) -> bool:
+            return abs(a0 - b0) <= 0.6 and abs(a1 - b1) <= 0.8
+
+        def letter(obj: dict) -> str:
+            # the same glyph: same left edge and width; an accent drawn over a letter pdfplumber reads is left out
+            left, right = float(obj["x0"]), float(obj["x1"])
+            if any(same(left, right, x0, x1) and abs(top - float(obj["top"])) <= 3 for x0, x1, top in known):
+                return ""
+            y = (float(obj["top"]) + float(obj["bottom"])) / 2
+            for x0, y0, x1, y1, char in found:
+                if same(left, right, x0, x1) and y0 - 1 <= y <= y1 + 1 \
+                        and char.isprintable() and char.strip():
+                    return unicodedata.normalize("NFKC", char) if "\ufb00" <= char <= "\ufb06" else char
+            return ""
+
+        return letter
 
     def _refs(self, item, owner) -> list[tuple[int, int]]:
         """(page index, MCID) of all marked content shown by an item."""

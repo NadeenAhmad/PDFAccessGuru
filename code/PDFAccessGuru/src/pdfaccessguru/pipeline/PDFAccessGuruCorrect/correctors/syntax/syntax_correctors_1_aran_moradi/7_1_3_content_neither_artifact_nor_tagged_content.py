@@ -33,6 +33,11 @@ MARK_PRODUCING_OPERATORS = (
 )
 
 
+
+# 1.1.9: notes for the review list ("Reading order and headings"), in plain words
+TAGGED_BY_TOOL = "The tool added the tags itself."
+ADDED_TO_TAGS = "The tool added text that had no tags to the existing tags."
+
 def _begin_artifact():
     return ([Name("/Artifact")], pikepdf.Operator("BMC"))
 
@@ -456,8 +461,7 @@ def _retag_if_nearly_untagged(pdf: Pdf) -> bool:
     old = f"{result.replaced_share * 100:.0f}%" if result.replaced_share is not None else "none"
     report_info(f"The tags of this file covered almost none of its text ({old}), so the file was tagged anew "
                 f"automatically on {result.pages} page(s).")
-    report_review("Tags were added automatically. Please check the reading order and the headings once, "
-                  "for example with the tags panel of your PDF program or with a screen reader.")
+    report_review(TAGGED_BY_TOOL)                     # 1.1.9: plain words; the review list says how to check
     return True
 
 
@@ -483,8 +487,7 @@ def _tag_leftover_content(pdf: Pdf) -> None:
         parts.append(f"{result.linked} element(s) outside the tag tree linked into it")
     where = f" on {result.pages} page(s)" if result.pages else ""
     report_info(f"Content that no tag reached was tagged{where}: {'; '.join(parts)}.")
-    report_review("Untagged content was added to the existing tags automatically. Please check its place in the "
-                  "reading order and the headings once, for example with the tags panel of your PDF program.")
+    report_review(ADDED_TO_TAGS)
 
 
 @corrector("content-neither-artifact-nor-tagged-content")

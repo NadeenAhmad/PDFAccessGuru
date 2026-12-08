@@ -122,4 +122,6 @@ def _sanitize_contents_response(response: str) -> str:
     if not contents:
         return ""
 
-    return contents[:MAX_CONTENTS_LENGTH].rstrip()
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(contents, MAX_CONTENTS_LENGTH)     # 1.1.9: never cut inside a sentence

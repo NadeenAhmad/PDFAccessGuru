@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 import pikepdf
 from pikepdf import Array, Dictionary, Name
 
+from pdfaccessguru.whole_sentences import whole_sentences  # 1.1.9: quotes in the report are never cut inside a sentence
+
 _EMPTY_WORDS = {
     "image", "images", "picture", "pic", "img", "graphic", "graphics", "figure", "fig", "photo", "photograph", "icon",
     "logo", "chart", "diagram", "illustration", "alt", "alt text", "alternative text", "description", "untitled",
@@ -163,7 +165,7 @@ def check_meaning(pdf: pikepdf.Pdf, result: MeaningResult) -> None:
             headings += 1
             text = _norm(texts.text(element))
             if len(text) > _LONG_HEADING:
-                result.long_headings.append((page_of(element), text[:60]))
+                result.long_headings.append((page_of(element), whole_sentences(text, 60)))
         elif role in ("Figure", "Formula"):
             alt = element.get("/Alt")
             if isinstance(alt, pikepdf.String) and len(_norm(alt)) > _long_description():
@@ -186,7 +188,7 @@ def check_meaning(pdf: pikepdf.Pdf, result: MeaningResult) -> None:
                 if previous_bullet is not None and previous_bullet[0] == parent.objgen:
                     if not result.list_like or result.list_like[-1][1] != previous_bullet[2]:
                         result.list_like.append((page_of(element), previous_bullet[2]))
-                previous_bullet = (parent.objgen, element, text[:60])
+                previous_bullet = (parent.objgen, element, whole_sentences(text, 60))
             else:
                 previous_bullet = None
 

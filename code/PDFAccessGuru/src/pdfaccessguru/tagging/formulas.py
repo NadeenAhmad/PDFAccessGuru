@@ -89,7 +89,6 @@ _POWER = re.compile(r"\^\s*(\{[^{}]*\}|\S)")
 _INDEX = re.compile(r"_\s*(\{[^{}]*\}|\S)")
 _NUMBER = re.compile(r"(?:^|(?<=[\s,.;:]))\(\s*([A-Za-z]?\d{1,3}(?:\.\d{1,3})*[a-z]?)\s*\)(?=\s|[.,;]|[^\W\d_]|$)")
 _UNKNOWN_GLYPH = re.compile(r"\(cid:\d+\)")      # a sign without a known character (pdfplumber)
-_MAX_SPOKEN = 300
 
 
 def formula_spoken_text(text: str, language: str = "en") -> str:
@@ -128,9 +127,7 @@ def formula_spoken_text(text: str, language: str = "en") -> str:
     result = " ".join("".join(spoken).split())
     if not any(char.isalnum() for char in result):
         return ""
-    if len(result) > _MAX_SPOKEN:
-        result = result[:_MAX_SPOKEN].rsplit(" ", 1)[0] + " ..."
-    return prefix + result
+    return prefix + result                          # 1.1.9: never cut (a cut formula says something else)
 
 
 # ------------------------------------------------------------------------------- detection

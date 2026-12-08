@@ -50,8 +50,10 @@ def _short_url(uri: str) -> str:
     parsed = urlparse(uri)
     host = parsed.netloc.lower().removeprefix("www.")
     path = parsed.path.rstrip("/")
-    text = host + (path if len(path) <= 40 else path[:37] + "...")
-    return text or uri[:60]
+    if len(path) > 60:                                   # 1.1.9: whole path parts only, never a cut word
+        parts = [part for part in path.split("/") if part]
+        path = "/…/" + parts[-1] if parts else ""
+    return host + path or uri
 
 
 def _page_number(pdf: Pdf, destination) -> int | None:

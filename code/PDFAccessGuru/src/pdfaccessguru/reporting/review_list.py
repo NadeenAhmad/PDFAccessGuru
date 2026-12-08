@@ -81,6 +81,13 @@ _GROUPS: dict[str, ReviewGroupInfo] = {
         "Look at 2 or 3 in the tags panel of your PDF program.",
         False,
     ),
+    "tags": ReviewGroupInfo(                                # 1.1.9: was filed under "Other names"
+        "Reading order and headings",
+        "The tool decided the order in which screen readers read the text and which lines are headings.",
+        "Check once: in the app, open “See the reading order (view only)”, or the tags panel of your PDF program. "
+        "Are the headings and the order right?",
+        False,
+    ),
     "forms": ReviewGroupInfo(
         "Descriptions of form fields",
         "A screen reader reads this text when you are in the field.",
@@ -116,6 +123,11 @@ _GROUPS_DE: dict[str, tuple[str, str, str]] = {
               "Sehen Sie sich 2 oder 3 an: Sagt der Text, wohin der Link führt?"),
     "structure": ("Überschriften und Tabellen", "Screenreader-Nutzer springen von Überschrift zu Überschrift und "
                   "lesen Tabellen Zelle für Zelle.", "Sehen Sie sich 2 oder 3 im Tag-Bereich Ihres PDF-Programms an."),
+    "tags": ("Lesereihenfolge und Überschriften",
+             "Das Werkzeug hat festgelegt, in welcher Reihenfolge Screenreader den Text vorlesen und welche Zeilen "
+             "Überschriften sind.",
+             "Prüfen Sie einmal: Öffnen Sie in der App „Lesereihenfolge ansehen (nur Ansicht)“ oder den Tag-Bereich "
+             "Ihres PDF-Programms. Stimmen die Überschriften und die Reihenfolge?"),
     "forms": ("Beschreibungen von Formularfeldern", "Ein Screenreader liest diesen Text, wenn man im Feld ist.",
               "Sagt der Text, was in das Feld einzutragen ist?"),
     "other": ("Andere Namen", "Namen von Ebenen und angehängten Dateien.", "Ändern Sie sie nur, wenn sie falsch sind."),
@@ -138,7 +150,13 @@ _GROUP_BY_VIOLATION = {
     "table-rows-span-different-number-columns": "structure",
     "table-rows-span-different-number-columns-02": "structure",
     "form-field-missing-alt-entry": "forms",
+    "content-neither-artifact-nor-tagged-content": "tags",   # 1.1.9: the tool's note about the tags it added
+    "missing-struct-tree-root-entry": "tags",
 }
+
+_TAG_NOTES_DE = {"The tool added the tags itself.": "Das Werkzeug hat die Tags selbst gesetzt.",
+                 "The tool added text that had no tags to the existing tags.":
+                     "Das Werkzeug hat Text ohne Tags zu den vorhandenen Tags hinzugefügt."}
 
 
 def _group_key(violation_name: str) -> str:
@@ -311,6 +329,11 @@ def review_list_markdown(groups: list[ReviewGroup], include_pictures: bool = Tru
         lines.extend([f"### {title} ({label})", "", f"{'Warum' if de else 'Why'}: {why}", "",
                       f"{'Wie' if de else 'How'}: {how}", ""])
         shown = _shown_items(group)
+        if group.key == "tags":                         # 1.1.9: a note, not a text written into the file
+            for item in shown:
+                lines.append(f"- {_TAG_NOTES_DE.get(item.value, item.value) if de else item.value}")
+            lines.append("")
+            continue
         for index, item in enumerate(shown):
             where = _pages_text(item.pages, language)
             where = where[0].upper() + where[1:]
@@ -328,12 +351,8 @@ def review_list_markdown(groups: list[ReviewGroup], include_pictures: bool = Tru
                 yours = f"„{item.changed_to}“" if de else f"“{item.changed_to}”"
                 lines.append(f"  - {'Von Ihnen geändert in' if de else 'Changed by you to'}: {yours}")
             if item.context:
-                compare = "Vergleichen Sie mit:" if de else "Compare with the"
-                context = item.context if de else item.context[0].lower() + item.context[1:]
-                if de:
-                    for english, german in (("Caption: ", "Bildunterschrift: "), ("Nearby text: ", "Text in der Nähe: ")):
-                        context = context.replace(english, german, 1)
-                lines.append(f"  - {compare} {context}")
+                # 1.1.9: what the document says is marked as such and quoted, apart from what the tool wrote
+                lines.append(f"  - {_from_document(item.context, de)}")
             lines.append("")
         if len(shown) < len(group.items):
             more = len(group.items) - len(shown)
@@ -341,3 +360,34 @@ def review_list_markdown(groups: list[ReviewGroup], include_pictures: bool = Tru
                          else f"- {more} more are listed in the technical report.")
             lines.append("")
     return lines
+
+
+_CONTEXT_LABELS = re.compile(r"(?:^|(?<=\.) )(Caption|Nearby text|Text on the page|Goes to|Field name): ")
+_CONTEXT_NAMES = {
+    "en": {"Caption": "caption", "Nearby text": "text nearby", "Text on the page": "text around the link",
+           "Goes to": "the link goes to", "Field name": "name of the field"},
+    "de": {"Caption": "Bildunterschrift", "Nearby text": "Text in der Nähe", "Text on the page": "Text um den Link",
+           "Goes to": "der Link führt zu", "Field name": "Name des Feldes"},
+}
+
+
+def _from_document(context: str, de: bool) -> str:
+    """'Caption: Figure 3' as 'From the document, to compare with (not part of the description): caption “Figure 3”'
+    (1.1.9: the document's own text is marked and quoted, so it is not mistaken for what the tool wrote)."""
+    head = ("Aus dem Dokument, zum Vergleich (nicht Teil der Beschreibung):" if de
+            else "From the document, to compare with (not part of the description):")
+    matches = list(_CONTEXT_LABELS.finditer(context))
+    if not matches or matches[0].start() != 0:
+        return f"{head} „{context}“" if de else f"{head} “{context}”"
+    names, parts = _CONTEXT_NAMES["de" if de else "en"], []
+    for i, match in enumerate(matches):
+        last = i + 1 == len(matches)
+        text = context[match.end():] if last else context[match.end():matches[i + 1].start()].rstrip(" ").removesuffix(".")
+        text = text.strip()
+        if match.group(1) == "Goes to":
+            if text == "a place in this document" and de:
+                text = "einer Stelle in diesem Dokument"
+            parts.append(f"{names[match.group(1)]} {text}")
+        else:
+            parts.append(f"{names[match.group(1)]} „{text}“" if de else f"{names[match.group(1)]} “{text}”")
+    return f"{head} " + "; ".join(parts)

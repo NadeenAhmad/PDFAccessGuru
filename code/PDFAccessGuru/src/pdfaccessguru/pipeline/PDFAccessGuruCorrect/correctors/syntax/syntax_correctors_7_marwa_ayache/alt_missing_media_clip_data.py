@@ -255,7 +255,9 @@ def _sanitize_alt_response(response: str) -> str:
     if not alt_text:
         return ""
 
-    return alt_text[:MAX_ALT_LENGTH].rstrip()
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(alt_text, MAX_ALT_LENGTH)     # 1.1.9: never cut inside a sentence
 
 
 def _video_suffix_from_content_type(content_type: str) -> str:

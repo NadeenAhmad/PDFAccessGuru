@@ -255,7 +255,9 @@ def _title_from_layout(pdf: Pdf) -> str | None:
     visible = [char for char in title if not char.isspace()]
     if len(title) < 3 or sum(char.isalpha() for char in visible) < 0.6 * len(visible):
         return None                                    # mostly symbols: probably a scan, not a title
-    return title[:200]
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(title, 200)                 # 1.1.9: never cut inside a sentence
 
 
 def _title_from_file_name(pdf: Pdf) -> str | None:
@@ -333,7 +335,9 @@ def _llm_title_from_first_page(pdf: Pdf) -> str | None:
     if is_unusable_llm_text(response):
         return None
     title = _sanitize_for_xmp(clean_llm_text(response))
-    return title[:200] or None
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(title, 200) or None          # 1.1.9: never cut inside a sentence
 
 
 def _create_new_xmp_stream(pdf: Pdf, title: str):

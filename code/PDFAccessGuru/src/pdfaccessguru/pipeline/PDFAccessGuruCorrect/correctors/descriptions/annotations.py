@@ -61,7 +61,9 @@ def _marked_text(page: fitz.Page, annotation: Dictionary) -> str:
         areas.append(fitz.Rect(min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
     parts = [" ".join(page.get_textbox(area * page.transformation_matrix).split()) for area in areas]
     text = " ".join(part for part in parts if part)
-    return text if len(text) <= 200 else text[:200].rsplit(" ", 1)[0] + " ..."
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(text, 200)                    # 1.1.9: never cut inside a sentence
 
 
 def _has_alt_on_tag(pdf: Pdf, annotation: Dictionary) -> bool:

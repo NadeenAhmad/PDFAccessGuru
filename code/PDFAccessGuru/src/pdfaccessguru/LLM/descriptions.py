@@ -97,24 +97,12 @@ def user_prompt(context_json: str, abbreviations: list[str] | None = None, langu
             f"Abbreviations defined in this document:\n{listed}{reminder}")
 
 
-_SENTENCE_END = re.compile(r"(?<=[.!?。])\s+")
-
-
 def shorten(text: str, limit: int) -> str:
-    """The text cut after its last whole sentence within the limit (a single long sentence: after the last whole
-    word, ending with '…')."""
-    if len(text) <= limit:
-        return text
-    kept = ""
-    for sentence in _SENTENCE_END.split(text):
-        candidate = f"{kept} {sentence}".strip()
-        if len(candidate) > limit:
-            break
-        kept = candidate
-    if kept:
-        return kept
-    words = text[: limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:")
-    return words + "…"
+    """The whole sentences at the start of the text that fit the limit; 1.1.9: never cut inside a sentence (a first
+    sentence longer than the limit is kept complete)."""
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(text, limit)
 
 
 # --- abbreviations defined in the document -------------------------------------------------------
