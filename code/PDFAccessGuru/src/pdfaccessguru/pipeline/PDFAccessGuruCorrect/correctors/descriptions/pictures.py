@@ -32,9 +32,11 @@ def _words(pdf: Pdf, figure: Dictionary | None = None, language: str | None = No
     return _WORDS[rule_language(pdf, figure)]
 
 
-def _clean(text: str, limit: int = 200) -> str:
+def _clean(text: str, limit: int = 600) -> str:
     text = " ".join(text.split())
-    return text if len(text) <= limit else text[:limit].rsplit(" ", 1)[0] + " ..."
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(text, limit)            # 1.1.9: whole sentences only, never cut inside one
 
 
 def _distance(picture, caption) -> float:

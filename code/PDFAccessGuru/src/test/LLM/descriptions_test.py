@@ -64,8 +64,10 @@ def test_a_too_long_description_keeps_its_whole_first_sentences():
     assert descriptions.shorten("Main finding is X. Second sentence. Third one is long.", 40) == \
         "Main finding is X. Second sentence."
     assert descriptions.shorten("Short.", 40) == "Short."
-    cut = descriptions.shorten("word " * 30, 30)
-    assert len(cut) <= 30 and cut.endswith("…")
+    # 1.1.9: never cut inside a sentence: a first sentence longer than the limit is kept complete
+    long_sentence = "A bar chart shows the number of participants per year rising from 18 in 2023 to 64 in 2026."
+    assert descriptions.shorten(long_sentence + " It doubled in two years.", 30) == long_sentence
+    assert descriptions.shorten("word " * 30, 30) == ("word " * 30).strip()
 
 
 def test_validation_shortens_to_the_chosen_level(monkeypatch):

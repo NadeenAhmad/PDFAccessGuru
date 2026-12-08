@@ -136,7 +136,7 @@ def find_low_contrast(data: bytes) -> tuple[list[Place], int, int]:
                 if ratio < HIDDEN:
                     hidden += 1
                 elif ratio < minimum:
-                    low.append(Place(number + 1, " ".join(span["text"].split())[:60], ratio, color, background,
+                    low.append(Place(number + 1, _whole(" ".join(span["text"].split())), ratio, color, background,
                                      bool(large), tuple(span["bbox"])))
     return low, unclear, hidden
 
@@ -378,3 +378,10 @@ def check_and_fix_contrast(document, switched_on: bool) -> ContrastResult:
     result.low = still_low
     result.fixed = max(0, len(low) - len(still_low))
     return result
+
+
+def _whole(text: str) -> str:
+    """The text of a place as quoted in the report: whole sentences, never cut inside one (1.1.9)."""
+    from pdfaccessguru.whole_sentences import whole_sentences
+
+    return whole_sentences(text, 60)
