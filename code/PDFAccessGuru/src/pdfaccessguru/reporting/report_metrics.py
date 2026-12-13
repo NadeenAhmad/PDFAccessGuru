@@ -45,6 +45,10 @@ class ReportMetrics:
     contrast: dict[str, Any] | None = None
     # Meaning and structure beyond the automatic check (Phase 10, see pipeline/meaning.py).
     meaning: dict[str, Any] | None = None
+    # 1.2: problems that disappeared and problems that appeared, by kind (corrected_count stays the difference
+    # found - still open, which said "3 fixed" when thousands were fixed and others appeared).
+    fixed_count: int = 0
+    new_count: int = 0
 
 
 def build_report_metrics(report: dict[str, Any]) -> ReportMetrics:
@@ -68,6 +72,15 @@ def build_report_metrics(report: dict[str, Any]) -> ReportMetrics:
         ),
         0,
     )
+
+    # 1.2: what disappeared and what appeared, by kind (older reports have no such keys: counted here)
+    kinds = set(detected_by_name) | set(remaining_by_name)
+    fixed_count = int(verification_summary.get("total_fixed_violations", sum(
+        max(0, int(detected_by_name.get(name, 0)) - int(remaining_by_name.get(name, 0))) for name in kinds)))
+    new_count = int(verification_summary.get("total_new_violations", sum(
+        max(0, int(remaining_by_name.get(name, 0)) - int(detected_by_name.get(name, 0))) for name in kinds)))
+    if not verification_summary:
+        fixed_count = new_count = 0
 
     violation_names = sorted(set(detected_by_name) | set(remaining_by_name) | set(corrected_by_name))
     violation_metrics = [
@@ -99,6 +112,8 @@ def build_report_metrics(report: dict[str, Any]) -> ReportMetrics:
         text_tagging_output=report.get("document_metrics", {}).get("text_tagging_output"),
         contrast=report.get("document_metrics", {}).get("contrast"),
         meaning=report.get("document_metrics", {}).get("meaning"),
+        fixed_count=fixed_count,
+        new_count=new_count,
     )
 
 

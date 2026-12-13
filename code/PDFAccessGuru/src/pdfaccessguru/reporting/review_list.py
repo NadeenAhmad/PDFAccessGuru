@@ -273,6 +273,18 @@ def _pages_text(pages: list[int], language: str = "en") -> str:
     return (page if len(pages) == 1 else many) + " " + ", ".join(str(p) for p in pages)
 
 
+def group_texts(group: ReviewGroup, language: str = "en") -> tuple[str, str, str]:
+    """1.2: title, why and how to check of a group, in English or German (for the app's review page)."""
+    if language == "de" and group.key in _GROUPS_DE:
+        return _GROUPS_DE[group.key]
+    return group.info.title, group.info.why, group.info.how_to_check
+
+
+def tag_note_text(value: str, language: str = "en") -> str:
+    """1.2: the tool's note about the tags it added, in German if asked (as in the report)."""
+    return _TAG_NOTES_DE.get(value, value) if language == "de" else value
+
+
 def _shown_items(group: ReviewGroup) -> list[ReviewItem]:
     if group.info.check_first and len(group.items) <= 20:
         return group.items

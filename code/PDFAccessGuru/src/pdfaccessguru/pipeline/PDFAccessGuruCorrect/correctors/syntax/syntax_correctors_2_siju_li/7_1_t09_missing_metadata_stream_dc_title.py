@@ -87,6 +87,7 @@ def correct_missing_metadata_stream_dc_title(detected_violation: DetectedViolati
       beim metadata.write(...) selbst, ein manuelles Setzen kann eine Exception werfen.
     """
     title = _choose_title(pdf)
+    _sync_info_title(pdf, title)
     if _DEBUG:
         _debug_print(f"FINAL TITLE: {repr(title)}")
 
@@ -207,24 +208,33 @@ def _existing_info_title(pdf: Pdf) -> str | None:
     return str(title).strip() or None if title else None
 
 
-_JUNK_TITLE = re.compile(
-    r"^(microsoft (word|powerpoint|excel)\s*-|untitled|unbenannt|document\d*$|dokument\d*$)"
-    r"|\.(docx?|pptx?|xlsx?|odt|tex|pdf|indd)$",
-    re.IGNORECASE,
-)
-
-
 def _usable_existing_title(title: str | None) -> str | None:
-    """The document-info title, unless it is a file name or an authoring-tool default."""
-    if not title or _JUNK_TITLE.search(title.strip()):
+    """The document-info title, unless it is a file name, an authoring-tool default or a preprint stamp."""
+    from pdfaccessguru.pipeline.titles import is_junk_title
+
+    if is_junk_title(title):
         return None
     return title.strip()
 
 
+def _sync_info_title(pdf: Pdf, title: str) -> None:
+    """1.2: the old document-info title says the same as dc:title (some programs show that one)."""
+    try:
+        if pdf.docinfo is not None and str(pdf.docinfo.get("/Title", "")) != title:
+            pdf.docinfo["/Title"] = pikepdf.String(title)
+    except Exception:
+        pass
+
+
+_TITLE_LINES = 6                     # 1.2: a title block has at most this many lines (was 3: 4-line titles were cut)
+
+
 def _title_from_layout(pdf: Pdf) -> str | None:
     """
-    The title as a reader sees it: the lines in the largest font size in the upper half of
-    page 1 (at least 3 letters, at most 3 lines). Works without an AI.
+    The title as a reader sees it: the lines in the largest font size on page 1 that start in its upper half
+    (at least 3 letters). Works without an AI. 1.2: the whole title block, i.e. the first line of that size and
+    the lines of the same size right below it (up to 6), so a 4-line title is no longer cut after its 3rd line;
+    a word broken with a hyphen at a line end is joined again.
     """
     import io
     import pymupdf as fitz
@@ -238,26 +248,42 @@ def _title_from_layout(pdf: Pdf) -> str | None:
     try:
         with fitz.open(stream=buffer.getvalue(), filetype="pdf") as document:
             page = document[0]
+            half = page.rect.height / 2
             lines = []
             for block in page.get_text("dict")["blocks"]:
                 for line in block.get("lines", []):
                     text = "".join(span["text"] for span in line["spans"]).strip()
                     size = max((span["size"] for span in line["spans"]), default=0)
-                    if line["bbox"][1] < page.rect.height / 2 and sum(c.isalpha() for c in text) >= 3:
-                        lines.append((round(size, 1), line["bbox"][1], text))
+                    if text:
+                        lines.append((round(size, 1), line["bbox"][1], line["bbox"][3], line["bbox"][0], text))
     except Exception:
         return None
-    if not lines:
+    upper = [line for line in lines if line[1] < half and sum(c.isalpha() for c in line[4]) >= 3]
+    if not upper:
         return None
-    largest = max(size for size, _, _ in lines)
-    title_lines = [text for size, _, text in sorted(lines, key=lambda item: item[1]) if size == largest][:3]
-    title = " ".join(title_lines)
+    largest = max(size for size, *_ in upper)
+    same_size = sorted((line for line in lines if line[0] == largest), key=lambda line: (line[1], line[3]))
+    first = next(line for line in same_size if line[1] < half and sum(c.isalpha() for c in line[4]) >= 3)
+    block = [first]
+    for line in same_size[same_size.index(first) + 1:]:
+        if len(block) == _TITLE_LINES:
+            break
+        gap = line[1] - block[-1][2]
+        if gap > largest * 1.2:                       # a larger gap: the title block has ended
+            break
+        block.append(line)
+    title = ""
+    for *_, text in block:
+        if title.endswith("-") and text[:1].islower() and title[-2:-1].isalpha():
+            title = title[:-1] + text                 # "Energie-" + "effizienz": one word again
+        else:
+            title = f"{title} {text}".strip()
     visible = [char for char in title if not char.isspace()]
     if len(title) < 3 or sum(char.isalpha() for char in visible) < 0.6 * len(visible):
         return None                                    # mostly symbols: probably a scan, not a title
     from pdfaccessguru.whole_sentences import whole_sentences
 
-    return whole_sentences(title, 200)                 # 1.1.9: never cut inside a sentence
+    return whole_sentences(title, 300)                 # 1.1.9: never cut inside a sentence
 
 
 def _title_from_file_name(pdf: Pdf) -> str | None:

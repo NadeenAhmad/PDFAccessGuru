@@ -34,7 +34,7 @@ def correct_natural_language_actual_text_attribute_undefined(detected_violation:
     if _has_non_empty_lang(pdf.Root):
         return
 
-    language_code = _determine_language_code(detected_violation.affected_element)
+    language_code = _determine_language_code(detected_violation.affected_element, pdf)
 
     pdf.Root[LANG_KEY] = String(language_code)
 
@@ -53,7 +53,7 @@ def _has_non_empty_lang(element: object) -> bool:
     return lang is not None and str(lang) != ""
 
 
-def _determine_language_code(element: object) -> str:
+def _determine_language_code(element: object, pdf: pikepdf.Pdf | None = None) -> str:
     """
     Determines a language code for the affected element.
 
@@ -63,6 +63,11 @@ def _determine_language_code(element: object) -> str:
     or /ActualText longer than {@link MAX_ACTUAL_TEXT_LENGTH}) the default language
     code {@link DEFAULT_LANGUAGE_CODE} is returned.
     """
+    # 1.2: the language of the document's text comes first: this sets the language of the whole document, which a
+    # single /ActualText (often a hyphen or a symbol) cannot tell; without an AI, the default was written.
+    document_language = _document_language_code(pdf)
+    if document_language:
+        return document_language
     actual_text = element.get('/ActualText') if isinstance(element, Dictionary) else None
     actual_text_str = str(actual_text) if actual_text is not None else ""
     if not _is_meaningful_text(actual_text_str) or len(actual_text_str) > MAX_ACTUAL_TEXT_LENGTH:
@@ -79,6 +84,24 @@ def _determine_language_code(element: object) -> str:
         return _default_language_code()
     report_review(f"The document language was set to '{language_code}' by a language model from a single /ActualText. Please check it.")
     return language_code
+
+
+def _document_language_code(pdf: pikepdf.Pdf | None) -> str | None:
+    """
+    1.2: the language of the document's text, as the fix for rule 7.2-2 finds it. Without it, a German document was
+    set to "en-US" here because one element without text had an /ActualText (user feedback).
+    """
+    if pdf is None:
+        return None
+    try:
+        from pdfaccessguru.LLM.fallback import detect_language
+        from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.syntax.syntax_correctors_4_riard_qupevaj.language_utils import (
+            extract_text_from_document,
+        )
+
+        return normalize_lang_tag(detect_language(extract_text_from_document(pdf), min_confidence=0.8))
+    except Exception:
+        return None
 
 
 def _default_language_code() -> str:

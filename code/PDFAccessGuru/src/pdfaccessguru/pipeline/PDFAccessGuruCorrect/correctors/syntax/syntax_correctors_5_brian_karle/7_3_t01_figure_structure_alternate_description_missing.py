@@ -72,6 +72,7 @@ class _RenderedFigure:
     page_text: str | None
     pdf: Pdf | None = None
     nearby_text: str | None = None      # 1.1.8: the page's text outside the picture (its language decides)
+    inside_words: tuple = ()            # 1.2: the words inside the picture (a chart's labels)
 
 
 @corrector("figure-structure-alternate-description-missing")
@@ -98,6 +99,16 @@ def correct_figure_structure_alternate_description_missing(
     if _has_meaningful_text(figure.get("/Alt")) or _has_meaningful_text(
         figure.get("/ActualText")
     ):
+        return
+
+    # 1.2: Word tags a text box (a frame with paragraphs of text, e.g. a code listing) as a Figure. It is text,
+    # not a picture: it becomes a Div, so screen readers read its text instead of a description of it, and it is
+    # no longer listed as a picture without a description (user feedback: many empty picture descriptions).
+    if _is_text_box(pdf, figure, role_map):
+        figure["/S"] = Name("/Div")
+        from pdfaccessguru.pipeline.reporting.writer import report_info
+
+        report_info("A text box that was marked as a picture is now marked as text, so screen readers read its text.")
         return
 
     correction_started = time.perf_counter()
@@ -175,12 +186,50 @@ def _alt_text_from_ai(context_json: str, rendered_figure, detected_violation, la
         except (OpenRouterConnectionFailedException, CouldNotCorrectDetectedViolationException):
             again = None
         if again is not None and answer_in_language(again, language):
+            alt_text = again
+    missing = _unnamed_chart_labels(alt_text, getattr(rendered_figure, "inside_words", ()))
+    if missing:                               # 1.2: a chart description must name the chart's own labels
+        note = ("\nYour last answer did not name any of the chart's labels. Name the categories, groups or series as "
+                "they are labelled in the chart (for example: " + ", ".join(missing[:6]) + "), with their values.")
+        try:
+            again = _validate_alt_text(generate_figure_alt_text(context_json, rendered_figure.image, abbreviations,
+                                                                language, note=note), detected_violation)
+        except (OpenRouterConnectionFailedException, CouldNotCorrectDetectedViolationException):
+            again = None
+        if again is not None and not _unnamed_chart_labels(again, rendered_figure.inside_words) and (
+                not language or answer_in_language(again, language)):
             return again
     return alt_text
 
 
+_LABEL_WORD = re.compile(r"[^\W\d_][\w'&-]{2,}", re.UNICODE)
+_CHART_WORDS = re.compile(r"\b(chart|graph|plot|histogram|diagramm?|grafik|balken|kurve|bar|bars|axis|achse)\b",
+                          re.IGNORECASE)
+_NOT_LABELS = {"the", "and", "for", "with", "from", "der", "die", "das", "und", "mit", "von", "count", "number",
+               "total", "anzahl", "summe", "percent", "prozent", "value", "values", "wert", "werte"}
+
+
+def _unnamed_chart_labels(alt_text: str, inside_words) -> list[str]:
+    """1.2: for a chart (its description says chart, graph, plot ... and the picture holds at least three label
+    words and two numbers as real text), the labels when the description names none of them; else []."""
+    if not alt_text or not _CHART_WORDS.search(alt_text):
+        return []
+    words = [word.strip(".,:;()[]") for word in inside_words or ()]
+    numbers = sum(1 for word in words if re.fullmatch(r"[-+]?\d+([.,]\d+)?%?", word))
+    labels = []
+    for word in words:
+        if _LABEL_WORD.fullmatch(word) and word.lower() not in _NOT_LABELS and word not in labels:
+            labels.append(word)
+    if len(labels) < 3 or numbers < 2:
+        return []
+    spoken = alt_text.casefold()
+    if any(label.casefold() in spoken for label in labels if len(label) >= 4):
+        return []
+    return labels
+
+
 def generate_figure_alt_text(context_json: str, figure_image: Image, abbreviations: list[str] | None = None,
-                             language: str | None = None, again: bool = False) -> str:
+                             language: str | None = None, again: bool = False, note: str | None = None) -> str:
     """Ask a vision-capable LLM for a concise, meaningful alternative text (1.1.8: in the given language)."""
     provider = OpenRouterBaseProvider()
     system_prompt, user_prompt = build_prompt_generate_figure_alt_text(context_json, abbreviations, language)
@@ -188,6 +237,8 @@ def generate_figure_alt_text(context_json: str, figure_image: Image, abbreviatio
         from pdfaccessguru.pipeline.text_language import language_name
         user_prompt += (f"\nYour last answer was not in {language_name(language)}. "
                         f"Write the alt text in {language_name(language)} only.")
+    if note:
+        user_prompt += note                                   # 1.2: what the last answer left out
     try:
         response = provider.send_message_with_image(
             system_prompt,
@@ -257,12 +308,12 @@ def _render_figure(
         if page_index not in cache.words_by_index:
             cache.words_by_index[page_index] = page.extract_words()
         x0, top, x1, bottom = crop_bbox
-        nearby_text = " ".join(
-            word["text"] for word in cache.words_by_index[page_index]
-            if not (x0 <= (word["x0"] + word["x1"]) / 2 <= x1 and top <= (word["top"] + word["bottom"]) / 2 <= bottom)
-        ) or None
+        inside = lambda word: x0 <= (word["x0"] + word["x1"]) / 2 <= x1 and top <= (word["top"] + word["bottom"]) / 2 <= bottom
+        nearby_text = " ".join(word["text"] for word in cache.words_by_index[page_index] if not inside(word)) or None
+        inside_words = tuple(word["text"] for word in cache.words_by_index[page_index] if inside(word))
     except Exception:
         nearby_text = page_text
+        inside_words = ()
 
     return _RenderedFigure(
         image=Image(png.getvalue()),
@@ -271,6 +322,7 @@ def _render_figure(
         page_text=page_text or None,
         pdf=pdf,
         nearby_text=nearby_text,
+        inside_words=inside_words,
     )
 
 
@@ -442,12 +494,106 @@ def _find_page_index(
         current = parent if isinstance(parent, Dictionary) else None
 
     if page is None:
+        page = _descendant_page(figure)          # 1.2: only the parts inside name their page
+    if page is None:
         raise _correction_error(detected_violation, "Figure has no page reference")
     page_objgen = _objgen_tuple(page)
     for page_index, pdf_page in enumerate(pdf.pages):
         if _objgen_tuple(pdf_page) == page_objgen:
             return page_index
     raise _correction_error(detected_violation, "Figure page is not part of the PDF")
+
+
+_TEXT_ROLES = frozenset({"P", "Span", "H", "H1", "H2", "H3", "H4", "H5", "H6", "L", "LI", "Lbl", "LBody", "Quote",
+                         "Code", "Note", "Reference", "Link", "TOC", "TOCI", "BlockQuote"})
+_GROUP_ROLES = frozenset({"Sect", "Div", "Part", "Art", "NonStruct", "Document"})
+
+
+def _descendants(element: Dictionary, limit: int = 2000):
+    """(element, inherited page) of every structure element inside, and (MCID, page) of the content they own."""
+    stack = [(element, element.get("/Pg") if isinstance(element.get("/Pg"), Dictionary) else None)]
+    seen: set = set()
+    while stack and len(seen) < limit:
+        node, page = stack.pop()
+        key = node.objgen if node.is_indirect else id(node)
+        if key in seen:
+            continue
+        seen.add(key)
+        for kid in (list(node.get("/K")) if isinstance(node.get("/K"), Array) else [node.get("/K")]):
+            if isinstance(kid, Dictionary) and kid.get("/S") is not None:
+                kid_page = kid.get("/Pg") if isinstance(kid.get("/Pg"), Dictionary) else page
+                yield kid, kid_page
+                stack.append((kid, kid_page))
+            elif isinstance(kid, Dictionary) and kid.get("/MCID") is not None:
+                kid_page = kid.get("/Pg") if isinstance(kid.get("/Pg"), Dictionary) else page
+                if not isinstance(kid.get("/Stm"), Dictionary):
+                    yield int(kid.get("/MCID")), kid_page
+            elif isinstance(kid, int):
+                yield kid, page
+
+
+def _descendant_page(element: Dictionary) -> Dictionary | None:
+    """1.2: the page of the first part of an element that names one (Word's text boxes name it only there)."""
+    return next((page for _, page in _descendants(element) if isinstance(page, Dictionary)), None)
+
+
+def _is_text_box(pdf: Pdf, figure: Dictionary, role_map: Dictionary | None) -> bool:
+    """
+    1.2: a Figure that holds paragraphs of text and draws no picture: every structure element inside is text or a
+    group of text, at least one is text, and none of its content draws an image (or a form XObject).
+    """
+    roles = []
+    mcids_by_page: dict[tuple, set[int]] = {}
+    pages: dict[tuple, Dictionary] = {}
+    for item, page in _descendants(figure):
+        if isinstance(item, Dictionary):
+            roles.append(str(_resolve_role(item.get("/S"), role_map)).lstrip("/"))
+        elif isinstance(page, Dictionary):
+            mcids_by_page.setdefault(page.objgen, set()).add(item)
+            pages[page.objgen] = page
+        else:
+            return False                         # content whose page is not known: cannot be checked
+    if not any(role in _TEXT_ROLES for role in roles) or any(role not in _TEXT_ROLES | _GROUP_ROLES for role in roles):
+        return False
+    if not mcids_by_page:
+        return False
+    return not any(_draws_picture(pages[key], mcids) for key, mcids in mcids_by_page.items())
+
+
+def _draws_picture(page: Dictionary, mcids: set[int]) -> bool:
+    """1.2: whether the marked content with these MCIDs on the page draws an image or a form XObject."""
+    import pikepdf
+
+    resources = page.get("/Resources")
+    xobjects = resources.get("/XObject") if isinstance(resources, Dictionary) else None
+    try:
+        operations = pikepdf.parse_content_stream(pikepdf.Page(page))
+    except Exception:
+        return True                              # cannot be read: treat as a picture (left as it was)
+    active: list[bool] = []
+    for operands, operator in operations:
+        name = str(operator)
+        if name in ("BDC", "BMC"):
+            mcid = None
+            if name == "BDC" and len(operands) > 1 and isinstance(operands[1], Dictionary):
+                mcid = operands[1].get("/MCID")
+            elif name == "BDC" and len(operands) > 1 and isinstance(resources, Dictionary):
+                properties = resources.get("/Properties")
+                named = properties.get(str(operands[1])) if isinstance(properties, Dictionary) else None
+                mcid = named.get("/MCID") if isinstance(named, Dictionary) else None
+            inside = mcid is not None and int(mcid) in mcids
+            active.append(inside or (bool(active) and active[-1]))
+        elif name == "EMC":
+            if active:
+                active.pop()
+        elif active and active[-1]:
+            if name == "INLINE IMAGE" or name == "BI":
+                return True
+            if name == "Do":
+                xobject = xobjects.get(str(operands[0])) if isinstance(xobjects, Dictionary) and operands else None
+                if xobject is None or xobject.get("/Subtype") in (Name("/Image"), Name("/Form")):
+                    return True
+    return False
 
 
 def _direct_page_reference(element: Dictionary) -> Dictionary | None:

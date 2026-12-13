@@ -27,7 +27,10 @@ TEXT = {
         "title": "Accessibility Report", "file": "File", "new_file": "New file", "result": "Result",
         "numbers": "In Numbers", "passes": "Passes the automatic check", "yes": "Yes", "no": "No",
         "readable": "Text that assistive technologies can read", "found": "Problems found", "fixed": "Problems fixed",
-        "open": "Problems still open", "to_check": "Texts the tool wrote for you to review",
+        "open": "Problems still open",
+        # 1.2: the problems that appeared while fixing, apart from the fixed ones (user feedback: "3 fixed")
+        "new_problems": "New problems that appeared while fixing",
+        "new_problems_value": "{n} (often only found after other fixes; they are counted in “Problems still open”)", "to_check": "Texts the tool wrote for you to review",
         "on_purpose": "Not fixed on purpose", "see_below": " (see below why)",
         "good_to_know": "Good to know: one problem is often counted many times, for example once for every line "
                         "of text. So the number of problems does not show how much work is left. Passing the "
@@ -84,6 +87,8 @@ TEXT = {
         "meaning_check": "Please review:",
         "m_alt_cleared": "Picture descriptions that said nothing (like “image” or a file name), written anew: {n}.",
         "m_alt_prefix": "Picture descriptions that started with “Image of …”, shortened: {n}.",
+        "m_title_cleared": "The document title said nothing (for example a stamp like “arXiv:…” or a file name); the real title was written.",
+        "m_title_synced": "The document title is now the same in both places where PDF programs look for it.",
         "m_language": "Passages in another language than the document: {n} ({langs}). They got their language, so screen readers switch to the right voice.",
         "m_scope": "Table header cells that now say whether they head a column or a row: {n}.",
         "m_links_made": "Web addresses in the text that were not clickable, made into links: {n}.",
@@ -102,6 +107,8 @@ TEXT = {
         "numbers": "In Zahlen", "passes": "Besteht die automatische Prüfung", "yes": "Ja", "no": "Nein",
         "readable": "Text, den assistive Technologien lesen können", "found": "Gefundene Probleme",
         "fixed": "Behobene Probleme", "open": "Noch offene Probleme",
+        "new_problems": "Neue Probleme, die beim Beheben aufgetaucht sind",
+        "new_problems_value": "{n} (oft erst nach anderen Korrekturen gefunden; sie sind in „Noch offene Probleme“ mitgezählt)",
         "to_check": "Texte, die das Werkzeug geschrieben hat und die Sie durchsehen sollten",
         "on_purpose": "Absichtlich nicht behoben", "see_below": " (warum, steht unten)",
         "good_to_know": "Gut zu wissen: Ein Problem wird oft vielfach gezählt, zum Beispiel einmal pro Textzeile. "
@@ -161,6 +168,8 @@ TEXT = {
         "meaning_check": "Bitte durchsehen:",
         "m_alt_cleared": "Bildbeschreibungen, die nichts aussagten (etwa „Bild“ oder ein Dateiname), neu geschrieben: {n}.",
         "m_alt_prefix": "Bildbeschreibungen, die mit „Bild von …“ begannen, gekürzt: {n}.",
+        "m_title_cleared": "Der Dokumenttitel sagte nichts aus (etwa ein Stempel wie „arXiv:…“ oder ein Dateiname); der echte Titel wurde eingetragen.",
+        "m_title_synced": "Der Dokumenttitel steht jetzt an beiden Stellen gleich, an denen PDF-Programme ihn suchen.",
         "m_language": "Abschnitte in einer anderen Sprache als das Dokument: {n} ({langs}). Sie haben ihre Sprache erhalten, damit Screenreader zur richtigen Stimme wechseln.",
         "m_scope": "Tabellenkopfzellen, die jetzt sagen, ob sie eine Spalte oder eine Zeile überschreiben: {n}.",
         "m_links_made": "Webadressen im Text, die nicht anklickbar waren, als Links angelegt: {n}.",
@@ -223,7 +232,8 @@ def build_customer_report_markdown(
         f"- {t('passes')}: {t('yes') if metrics.passes_verapdf else t('no')}",
         f"- {t('readable')}: {_text_availability(metrics, language)}",
         f"- {t('found')}: {metrics.detected_count}",
-        f"- {t('fixed')}: {metrics.corrected_count}",
+        f"- {t('fixed')}: {metrics.fixed_count}",              # 1.2: what disappeared, not found - still open
+        *([f"- {t('new_problems')}: {t('new_problems_value', n=metrics.new_count)}"] if metrics.new_count else []),
         f"- {t('open')}: {metrics.remaining_count}",
         f"- {t('to_check')}: {_review_summary(review_groups, include_review_list, language)}",
         f"- {t('on_purpose')}: {not_fixed_on_purpose}" + (t("see_below") if not_fixed_on_purpose else ""),
@@ -319,6 +329,10 @@ def _meaning_section(meaning: dict | None, language: str) -> list[str]:
         fixed.append(t("m_alt_cleared", n=meaning["alt_cleared"]))
     if meaning.get("alt_prefix"):
         fixed.append(t("m_alt_prefix", n=meaning["alt_prefix"]))
+    if meaning.get("title_cleared"):
+        fixed.append(t("m_title_cleared"))
+    if meaning.get("title_synced"):
+        fixed.append(t("m_title_synced"))
     if meaning.get("language_parts"):
         langs = ", ".join(f"{lang}: {n}" for lang, n in (meaning.get("languages") or {}).items())
         fixed.append(t("m_language", n=meaning["language_parts"], langs=langs))
@@ -463,7 +477,7 @@ def _result_text(metrics: ReportMetrics, language: str = "en") -> str:
         return _t(language, "no_problems")
     if metrics.remaining_count == 0:
         return _t(language, "all_fixed")
-    if metrics.corrected_count > 0:
+    if metrics.fixed_count > 0 or metrics.corrected_count > 0:      # 1.2: also when others appeared
         return _t(language, "some_fixed")
     return _t(language, "none_fixed")
 

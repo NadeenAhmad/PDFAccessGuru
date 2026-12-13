@@ -49,6 +49,10 @@ class ReviewState:
     alert: bool = False
     error: str = ""                      # the preparation failed
     saved: dict | None = None            # the last form that was saved (the same form again is a second click)
+    # 1.2: a save that was refused: the form as the user sent it (shown again, so nothing typed is lost) and the
+    # field the message is about (shown next to it; the page moves to it)
+    failed_form: dict | None = None
+    failed_field: str = ""
     worker: threading.Thread | None = None
     guard: threading.Lock = field(default_factory=threading.Lock)     # starting and ending work
     work: threading.Lock = field(default_factory=threading.Lock)      # one build or save at a time
@@ -66,7 +70,8 @@ class Result:
     state: str = "waiting"               # waiting, running, done, error, stopped
     error: str = ""
     passes: bool = False
-    fixed: int = 0
+    fixed: int = 0                       # 1.2: problems that disappeared (was: found - still open)
+    new: int = 0                         # 1.2: problems that appeared while fixing
     still_open: int = 0
     to_check: int = 0
     language: str = "en"                 # language of the report (= of the PDF)
@@ -209,7 +214,8 @@ class App:
 
             def progress(text: str, fraction: float, index=index, result=result) -> None:
                 prefix = t["file_n_of"].format(n=index + 1, total=count, name=result.name) + ": " if count > 1 else ""
-                job.text, job.fraction = prefix + text, (index + fraction) / count
+                # 1.2: the bar never goes back (e.g. "Writing the report" at 97 % after the run said 100 %)
+                job.text, job.fraction = prefix + text, max(job.fraction, (index + fraction) / count)
                 if job.ai_problem is None and ai == "cloud":       # 1.1.8: said at once, not only in the report
                     self._note_ai_problem(job)
 
@@ -257,7 +263,8 @@ class App:
         result.report, result.review_list = report, options.get("review") == "on"
         result.language = report_language(output)
         metrics = build_report_metrics(report)
-        result.passes, result.fixed, result.still_open = metrics.passes_verapdf, metrics.corrected_count, metrics.remaining_count
+        result.passes, result.fixed, result.still_open = metrics.passes_verapdf, metrics.fixed_count, metrics.remaining_count
+        result.new = metrics.new_count
         self._write_report(job, number, result)
 
     def _write_report(self, job: Job, number: int, result: Result) -> None:
@@ -776,9 +783,13 @@ class App:
                  else f'<p class="badge warn"><span class="mark" aria-hidden="true">!</span>{t["badge_warn"]}</p>')
         numbers = ((t["n_fixed"], result.fixed), (t["n_open"], result.still_open), (t["n_check"], result.to_check))
         cells = "".join(f"<div><dt>{label}</dt><dd>{value}</dd></div>" for label, value in numbers)
+        if result.new:                     # 1.2: said apart from the fixed ones, in words
+            cells_note = f'<p class="help" id="new-problems">{html.escape(t["n_new"].format(n=result.new))}</p>'
+        else:
+            cells_note = ""
         problem = (f'<div class="alert" role="alert" id="ai-problem">{html.escape(self._ai_problem_text(job, "after"))}</div>'
                    if job.ai_problem else "")
-        return f'{badge}<dl class="numbers">{cells}</dl>{problem}'
+        return f'{badge}<dl class="numbers">{cells}</dl>{cells_note}{problem}'
 
     @staticmethod
     def _ai_problem_text(job: Job, when: str) -> str:
@@ -918,6 +929,10 @@ class App:
         before = {entry.key: entry for entry in entries}
         changes = {key: value for key, value in fields.items()
                    if key not in ("version", "accept") and not key.startswith(("show-", "describe-", "reviewed-"))}
+        # 1.2: only the texts the user changed. An empty description the user did not touch stopped the whole save
+        # ("A text cannot be empty", user feedback), although only the links had been checked.
+        changes = {key: value for key, value in changes.items()
+                   if key not in before or " ".join(value.split()) != " ".join(before[key].text.split())}
         # 1.1.9: one save button; a group counts as reviewed when its "I have checked …" box is ticked
         accepted = [key[len("reviewed-"):] for key, value in fields.items() if key.startswith("reviewed-") and value]
         if fields.get("accept"):
@@ -930,8 +945,10 @@ class App:
             reason = {"empty": "empty_text", "language": "bad_language", "empty_picture": "empty_picture"}.get(
                 str(error), "cannot_show")
             state.message, state.alert = t[reason], True
+            state.failed_form, state.failed_field = dict(fields), getattr(error, "key", "")
             return
-        result.checked.update(group for group in accepted if group in GROUPS)
+        # 1.2: also the title and language ("document") and the other things to check ("other-<group>")
+        result.checked.update(group for group in accepted if group in GROUPS or group.startswith("other-"))
         result.preview = ""
         if result.report is not None and _remember_review(result.report, before, changes, show, accepted):
             self._write_report(job, number, result)
@@ -1029,14 +1046,34 @@ class App:
         data = state.data
         entries = data.entries
         back = f"/{self.token}/job/{job.job_id}"
+        # 1.2: a refused save shows the form as it was sent (nothing typed is lost), the message next to the field
+        # it is about, and the page moves to that field; shown once, like the message
+        form, failed = state.failed_form, state.failed_field
+        state.failed_form, state.failed_field = None, ""
+        value = (lambda key, text: form.get(key, text)) if form is not None else (lambda key, text: text)
         parts = [f"<h1>{html.escape(t['check_title'].format(name=result.name))}</h1>",
                  f"<p class=\"lead\">{t['check_intro']}</p>"]
+        said = state.message
         if state.message:
             role = "alert" if state.alert else "status"
-            parts.append(f'<div class="{"alert" if state.alert else "status"}" role="{role}">{html.escape(state.message)}</div>')
+            go = f' <a href="#{html.escape(failed)}">{t["go_to_field"]}</a>' if failed else ""
+            parts.append(f'<div class="{"alert" if state.alert else "status"}" role="{role}">{html.escape(state.message)}{go}</div>')
             state.message, state.alert = "", False
         parts.append(f'<form method="post" action="{back}/check/{number}" id="review-form">'
                      f'<input type="hidden" name="version" value="{data.version}">')
+
+        def error_for(key: str) -> tuple[str, str]:
+            """The message next to a field the save was refused for, and the field's extra attributes."""
+            if key != failed:
+                return "", ""
+            return (f'<p class="alert field-error" id="error-{html.escape(key)}">{html.escape(said)}</p>',
+                    ' aria-invalid="true"')
+
+        def ticked(group: str) -> str:
+            if form is not None:
+                return " checked" if form.get("reviewed-" + group) else ""
+            return " checked" if group in result.checked else ""            # never ticked before the user does
+
         for group in GROUPS:
             items = [entry for entry in entries if entry.group == group]
             if not items:
@@ -1047,34 +1084,41 @@ class App:
                 label = t["label_" + entry.key] if entry.key in ("title", "lang") else \
                     t["label_" + group].format(page=entry.page or "?")
                 help_id = f"help-{entry.key}"
+                error, invalid = error_for(entry.key)
+                error_id = f" error-{entry.key}" if error else ""
                 parts.append('<div class="entry">')
                 if group == "document":
                     help_text = entry.context or (t["lang_help"] if entry.key == "lang" else "")
-                    described = f' aria-describedby="{help_id}"' if help_text else ""
+                    ids = (help_id if help_text else "") + error_id
+                    described = f' aria-describedby="{ids.strip()}"' if ids.strip() else ""
                     parts.append(f'<label for="{entry.key}">{html.escape(label)}</label>')
                     if help_text:
                         parts.append(f'<p class="help" id="{help_id}">{html.escape(help_text)}</p>')
-                    parts.append(f'<input type="text" id="{entry.key}" name="{entry.key}" value="{html.escape(entry.text)}"{described}>')
+                    parts.append(error)
+                    parts.append(f'<input type="text" id="{entry.key}" name="{entry.key}" '
+                                 f'value="{html.escape(value(entry.key, entry.text))}"{described}{invalid}>')
                 else:
                     # 1.1.9: the text from the document (caption, nearby text, link text) in its own framed box,
                     # apart from the description, so it is not mistaken for the description or for the tool's words
                     parts.append(f'<h3 class="entry-head" id="head-{entry.key}">{html.escape(label)}</h3>')
                     if entry.has_picture:
                         parts.append(f'<img src="{back}/picture/{number}/{entry.key}.png" alt="" loading="lazy">')
-                    described = ""
+                    ids = (help_id if entry.sources else "") + error_id
+                    described = f' aria-describedby="{ids.strip()}"' if ids.strip() else ""
                     if entry.sources:
-                        described = f' aria-describedby="{help_id}"'
                         parts.append(self._from_document(t, group, entry.sources, help_id))
                     parts.append(f'<label for="{entry.key}" id="label-{entry.key}">{t["describe_" + group]}</label>')
+                    parts.append(error)
                     parts.append(f'<textarea id="{entry.key}" name="{entry.key}" rows="2" '
-                                 f'aria-labelledby="head-{entry.key} label-{entry.key}"{described}>{html.escape(entry.text)}</textarea>')
+                                 f'aria-labelledby="head-{entry.key} label-{entry.key}"{described}{invalid}>'
+                                 f'{html.escape(value(entry.key, entry.text))}</textarea>')
                 parts.append("</div>")
-            if group != "document":
-                ticked = " checked" if group in result.checked else ""       # never ticked before the user does
-                parts.append(f'<div class="choice"><input type="checkbox" id="reviewed-{group}" name="reviewed-{group}" '
-                             f'value="1"{ticked}><label for="reviewed-{group}">{t["reviewed_" + group]}</label></div>')
+            # 1.2: the title and language have a box too: without it, they stayed "to review" after every box was ticked
+            parts.append(f'<div class="choice"><input type="checkbox" id="reviewed-{group}" name="reviewed-{group}" '
+                         f'value="1"{ticked(group)}><label for="reviewed-{group}">{t["reviewed_" + group]}</label></div>')
             parts.append("</fieldset>")
-        parts.append(self._hidden_section(job, number, data))
+        parts.append(self._other_checks(job, result, ticked))
+        parts.append(self._hidden_section(job, number, data, form, failed))
         if len(entries) <= 2:
             parts.append(f"<p>{t['nothing_written']}</p>")
         parts.append(f'<div class="actions"><button type="submit" class="big">{t["save"]}</button>'
@@ -1083,7 +1127,7 @@ class App:
         script = """<script>
 (function () {
   /* Saving prepares the page again, which takes a while for long files: a second click does not send it twice. */
-  var form = document.getElementById("review-form"), sent = false, saying = %s;
+  var form = document.getElementById("review-form"), sent = false, saying = %s, failed = %s;
   form.addEventListener("submit", function (event) {
     if (sent) { event.preventDefault(); return; }
     sent = true;
@@ -1095,9 +1139,48 @@ class App:
     form.querySelectorAll("button[type=submit]").forEach(function (button) { button.removeAttribute("aria-disabled"); });
     document.getElementById("saving").textContent = "";
   });
+  /* 1.2: a refused save: go to the field it is about (screen readers hear the message with the field) */
+  var field = failed && document.getElementById(failed);
+  if (field) {
+    field.scrollIntoView({block: "center"});
+    field.focus();
+  }
 })();
-</script>""" % json.dumps(t["review_saving"])
+</script>""" % (json.dumps(t["review_saving"]), json.dumps(failed))
         return page(job.language, t["check_title"].format(name=result.name), "\n".join(parts), script, token=self.token)
+
+    def _other_checks(self, job: Job, result: Result, ticked) -> str:
+        """
+        1.2: the other things the report asks to check that have no text on this page (e.g. the reading order of
+        tags the tool added). Each has its box, so every "text to review" on the result page can be ticked off.
+        """
+        from pdfaccessguru.reporting.review_list import APP_GROUPS, build_review_groups, group_texts, tag_note_text
+
+        if result.report is None:
+            return ""
+        t = TEXT[job.language]
+        groups = [group for group in build_review_groups(result.report)
+                  if group.items and group.key not in APP_GROUPS.values()]
+        if not groups:
+            return ""
+        base = f"/{self.token}/job/{job.job_id}"
+        number = job.results.index(result) + 1
+        parts = [f'<fieldset class="card"><legend><h2>{t["group_other"]}</h2></legend>']
+        for group in groups:
+            title, why, how = group_texts(group, job.language)
+            key = "other-" + group.key
+            parts.append(f'<div class="entry"><h3 class="entry-head">{html.escape(title)}</h3>')
+            parts.append(f'<p>{html.escape(why)}</p><p class="help" id="how-{key}">{html.escape(how)}</p>')
+            values = [tag_note_text(item.value, job.language) for item in group.items[:5]]
+            if group.key != "tags":
+                parts.append("<ul>" + "".join(f"<li>{html.escape(text)}</li>" for text in values) + "</ul>")
+            else:
+                parts.append(f'<p><a href="{base}/preview/{number}">{t["preview_link"]}</a></p>')
+            parts.append(f'<div class="choice"><input type="checkbox" id="reviewed-{key}" name="reviewed-{key}" value="1"'
+                         f' aria-describedby="how-{key}"{ticked(key)}><label for="reviewed-{key}">{t["reviewed_other"]}'
+                         f'</label></div></div>')
+        parts.append("</fieldset>")
+        return "\n".join(parts)
 
     @staticmethod
     def _from_document(t: dict, group: str, sources: list, box_id: str) -> str:
@@ -1113,9 +1196,9 @@ class App:
         return (f'<div class="from-doc" id="{box_id}"><p class="from-doc-head">{html.escape(t["from_doc"])}</p>'
                 + "".join(rows) + "</div>")
 
-    def _hidden_section(self, job: Job, number: int, data) -> str:
+    def _hidden_section(self, job: Job, number: int, data, form: dict | None = None, failed: str = "") -> str:
         """What the tool hid as decoration: pictures can be shown again with a description; hidden
-        text (page headers, footers, numbers) is listed so it can be checked."""
+        text (page headers, footers, numbers) is listed so it can be checked. form, failed (1.2): a refused save."""
         t = TEXT[job.language]
         pictures, lines = data.hidden, data.lines
         back = f"/{self.token}/job/{job.job_id}"
@@ -1126,13 +1209,19 @@ class App:
         for picture in pictures:
             pages = ", ".join(str(n) for n in picture.pages[:12]) + (" …" if len(picture.pages) > 12 else "")
             parts.append('<div class="entry">')
+            shown = " checked" if form and form.get("show-" + picture.key) else ""
             parts.append(f'<div class="choice"><input type="checkbox" id="show-{picture.key}" name="show-{picture.key}" '
-                         f'aria-describedby="where-{picture.key}"><label for="show-{picture.key}">'
+                         f'aria-describedby="where-{picture.key}"{shown}><label for="show-{picture.key}">'
                          f'{t["hidden_show"]}</label></div>')
             parts.append(f'<p class="help" id="where-{picture.key}">{html.escape(t["hidden_where"].format(pages=pages))}</p>')
             parts.append(f'<img src="{back}/picture/{number}/{picture.key}.png" alt="" loading="lazy">')
             parts.append(f'<label for="describe-{picture.key}">{t["hidden_describe"]}</label>')
-            parts.append(f'<textarea id="describe-{picture.key}" name="describe-{picture.key}" rows="2"></textarea>')
+            field = "describe-" + picture.key
+            error = (f'<p class="alert field-error" id="error-{field}">{t["empty_picture"]}</p>' if field == failed else "")
+            extra = f' aria-describedby="error-{field}" aria-invalid="true"' if error else ""
+            typed = html.escape((form or {}).get(field, ""))
+            parts.append(error)
+            parts.append(f'<textarea id="{field}" name="{field}" rows="2"{extra}>{typed}</textarea>')
             parts.append("</div>")
         if lines:
             parts.append(f"<h3>{t['hidden_text']}</h3><ul>")
@@ -1271,9 +1360,14 @@ def _remember_review(report: dict, before: dict, changes: dict[str, str], show: 
         review["shown"] += shown
         added = True
     for group in [accept] if isinstance(accept, str) else accept:     # 1.1.9: several groups in one save
-        if group in APP_GROUPS and APP_GROUPS[group] not in review["reviewed"]:
-            review["reviewed"].append(APP_GROUPS[group])
-            added = True
+        # 1.2: "document" is the title and the language; "other-<group>" a group of the report's review list that
+        # has no texts on the review page (e.g. the reading order of tags the tool added)
+        names = (["title", "language"] if group == "document" else [group[len("other-"):]] if group.startswith("other-")
+                 else [APP_GROUPS[group]] if group in APP_GROUPS else [])
+        for name in names:
+            if name not in review["reviewed"]:
+                review["reviewed"].append(name)
+                added = True
     return added
 
 

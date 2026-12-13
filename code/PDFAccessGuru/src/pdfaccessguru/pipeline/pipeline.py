@@ -26,7 +26,7 @@ import pikepdf
 from pdfaccessguru.model.verapdf_violation import VeraPdfViolation
 from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correct import correct
 from pdfaccessguru.pipeline.PDFAccessGuruDetect.detect import map_violations
-from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.verapdf_runner import run_verapdf
+from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.verapdf_runner import rule_counts, run_verapdf, total_count
 from pdfaccessguru.pipeline.reporting.context import pipeline_report_session
 from pdfaccessguru.pipeline.reporting.scopes import report_phase
 from pdfaccessguru.pipeline.meaning import MeaningResult
@@ -82,9 +82,10 @@ def run_pipeline(
 
                 progress("Checking the file", 0.02)
                 with report_phase("detection"):
+                    _add_text_mappings(document)       # 1.2: in this phase, so the report says it
                     document.save(check_path)
                     findings = run_verapdf(check_path, cancel_event)
-                    report_debug(f"veraPDF found {len(findings)} problem(s).")
+                    report_debug(f"veraPDF found {total_count(findings)} problem(s).")
                     report_phase_summary(findings)
                     start_ai_run()                     # which AI writes texts, or the "no AI" note
 
@@ -120,6 +121,29 @@ def _clear_empty_descriptions(document: WorkingDocument, meaning: "MeaningResult
         clear_empty_descriptions(document.pdf, meaning)
     except Exception as error:
         report_debug(f"Picture descriptions could not be checked: {error}")
+    from pdfaccessguru.pipeline.meaning import fix_titles
+
+    try:
+        fix_titles(document.pdf, meaning)                # 1.2: stamps such as "arXiv:..." are not titles
+    except Exception as error:
+        report_debug(f"The document title could not be checked: {error}")
+
+
+def _add_text_mappings(document: WorkingDocument) -> None:
+    """
+    1.2: before the fixes: fonts whose letters other programs cannot read ("(cid:12)" for "fi" in LaTeX files)
+    get a table that says which letters they show (font_repair/text_mapping.py). Nothing on the pages changes.
+    """
+    from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.font_repair.text_mapping import add_text_mappings
+
+    try:
+        fonts = add_text_mappings(document.pdf)
+    except Exception as error:                     # never stop the fixing
+        report_debug(f"The letters of the fonts could not be mapped: {error}")
+        return
+    if fonts:
+        report_info(f"{fonts} font(s) got a table that tells other programs, such as screen readers, which letters "
+                    f"they show (for example “fi”).")
 
 
 def _check_meaning(document: WorkingDocument, meaning: "MeaningResult") -> None:
@@ -176,7 +200,7 @@ def _correct_in_stages(
                 rule_id = pending[0]
                 _raise_if_cancelled(cancel_event)
                 suffix = "" if round_number == 1 else " (checking again)"
-                progress(stage.label + suffix, 0.05 + 0.9 * index / len(STAGES))
+                progress(stage.label + suffix, _stage_fraction(round_number, index))
 
                 # Whole-document fixes of this stage are tried together with one check; if the
                 # check fails they are undone and tried one by one (Phase 5: fewer veraPDF runs).
@@ -196,7 +220,7 @@ def _correct_in_stages(
                     continue
 
                 group = [f for f in findings if f.rule_id == rule_id]
-                last_attempt[rule_id] = len(group)
+                last_attempt[rule_id] = counts[rule_id]      # 1.2: veraPDF's count (may list fewer than it found)
                 with report_phase("correction", stage=stage.name, round=round_number):
                     after = _try_rule(document, stage, rule_id, group, findings, check_path, cancel_event)
                 if after is not None:
@@ -205,6 +229,19 @@ def _correct_in_stages(
         if not changed:
             break
     return findings
+
+
+def _stage_fraction(round_number: int, index: int) -> float:
+    """
+    1.2: where a stage is on the progress bar. The first round goes from 5 % to 80 %; a later round (checking
+    again) moves on through the room that is left before the checks at the end (92 %), so the bar keeps moving.
+    """
+    share = index / len(STAGES)
+    if round_number == 1:
+        return 0.05 + 0.75 * share
+    start = 0.92 - 0.12 * 0.5 ** (round_number - 2)          # round 2: 80-86 %, round 3: 86-89 %
+    room = 0.12 * 0.5 ** (round_number - 1)
+    return min(0.92, start + room * share)
 
 
 def _try_rule(
@@ -307,19 +344,24 @@ def _select_for_correction(stage: Stage, rule_id: str, group: list[VeraPdfViolat
 
 
 def _counts(findings: list[VeraPdfViolation]) -> dict[str, int]:
-    counts: dict[str, int] = {}
-    for finding in findings:
-        counts[finding.rule_id] = counts.get(finding.rule_id, 0) + 1
-    return counts
+    # 1.2: veraPDF's count of each rule, also of problems it did not list (files with very many problems)
+    return dict(rule_counts(findings))
 
 
 class _Progress:
+    """
+    1.2: the shown progress never goes back. A second round of fixes starts again at the first stage, so the bar
+    jumped from 40-50 % back to 30 % (user feedback); the step names still say what runs ("(checking again)").
+    """
+
     def __init__(self, callback: ProgressCallback | None) -> None:
         self._callback = callback
+        self._highest = 0.0
 
     def __call__(self, text: str, fraction: float) -> None:
+        self._highest = max(self._highest, max(0.0, min(1.0, fraction)))
         if self._callback is not None:
-            self._callback(text, max(0.0, min(1.0, fraction)))
+            self._callback(text, self._highest)
 
 
 def _raise_if_cancelled(cancel_event: Event | None) -> None:

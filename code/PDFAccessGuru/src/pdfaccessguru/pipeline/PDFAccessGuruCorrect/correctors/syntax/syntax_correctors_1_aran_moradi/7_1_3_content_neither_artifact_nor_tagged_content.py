@@ -465,6 +465,21 @@ def _retag_if_nearly_untagged(pdf: Pdf) -> bool:
     return True
 
 
+def _rebuild_parent_tree(pdf: Pdf) -> None:
+    """1.2: make the missing parent tree of an existing tag tree (structure_repair/parent_tree.py)."""
+    from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.structure_repair.parent_tree import rebuild_parent_tree
+    from pdfaccessguru.pipeline.reporting.writer import report_debug, report_info
+
+    try:
+        linked = rebuild_parent_tree(pdf)
+    except Exception as error:                 # never stop the other fixes of this rule
+        report_debug(f"The parent tree could not be rebuilt: {error}")
+        return
+    if linked:
+        report_info(f"The tags of this file could not be found from its content (the file had no parent tree); "
+                    f"{linked} piece(s) of content were linked to their tags again.")
+
+
 def _tag_leftover_content(pdf: Pdf) -> None:
     """In a partly tagged file, give the content that no tag reaches its place (1.1, once per file)."""
     from pdfaccessguru.pipeline.reporting.writer import report_debug, report_info, report_review
@@ -563,6 +578,9 @@ def correct_content_neither_artifact_nor_tagged_content(detected_violation: Dete
 
     affected_element = detected_violation.affected_element
 
+    # 1.2: a tag tree without its parent tree (Word on a Mac) gets one first: then the existing tags reach their
+    # content again, and the leftovers below can be tagged (the leftover tagger needs the parent tree).
+    _rebuild_parent_tree(pdf)
     # A file whose tags cover almost none of its text (e.g. only a template's title page) is
     # tagged anew as a whole (Phase 6); that marks all its content at once.
     if _retag_if_nearly_untagged(pdf):
