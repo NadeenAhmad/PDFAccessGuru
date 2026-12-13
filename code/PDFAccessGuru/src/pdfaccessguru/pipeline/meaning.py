@@ -61,6 +61,8 @@ _TEXT_HOLDERS = ("P", "H", "H1", "H2", "H3", "H4", "H5", "H6", "LBody", "LI", "T
 class MeaningResult:
     alt_cleared: int = 0           # meaningless descriptions removed (written anew by the normal fix)
     alt_prefix: int = 0            # "image of" removed
+    title_cleared: bool = False    # 1.2: a title that said nothing (preprint stamp, file name) removed; written anew
+    title_synced: bool = False     # 1.2: the old document-info title set to the dc:title
     language_parts: int = 0        # passages that got their own language
     languages: dict = field(default_factory=dict)          # language -> passages
     table_scope: int = 0           # header cells that got a direction
@@ -76,6 +78,7 @@ class MeaningResult:
 
     def as_dict(self) -> dict:
         return {"alt_cleared": self.alt_cleared, "alt_prefix": self.alt_prefix,
+                "title_cleared": self.title_cleared, "title_synced": self.title_synced,
                 "language_parts": self.language_parts, "languages": self.languages,
                 "table_scope": self.table_scope, "vague_links": self.vague_links[:20],
                 "vague_links_count": len(self.vague_links), "long_alt": self.long_alt[:20],
@@ -134,6 +137,31 @@ def clear_empty_descriptions(pdf: pikepdf.Pdf, result: MeaningResult) -> None:
         if shorter != text and len(shorter) >= 3:
             element["/Alt"] = pikepdf.String(shorter[0].upper() + shorter[1:])
             result.alt_prefix += 1
+
+
+def fix_titles(pdf: pikepdf.Pdf, result: MeaningResult) -> None:
+    """1.2, before the normal fixes. A dc:title that says nothing (a preprint stamp such as "arXiv:2505.22983v1
+    [cs.HC] ...", a file name, "Untitled") is removed, so the normal title fix (7.1-9) writes the real one. A good
+    dc:title is copied into the old document-info title when that one differs, because some programs show it."""
+    from pdfaccessguru.pipeline.titles import is_junk_title
+
+    if pdf.Root.get("/Metadata") is None:
+        return                                        # no XMP: the normal title fix writes both
+    meta = pdf.open_metadata()
+    current = meta.get("dc:title")
+    if current is None:
+        return                                        # missing: the normal title fix writes both
+    if is_junk_title(current):
+        with pdf.open_metadata(set_pikepdf_as_editor=False, update_docinfo=False) as editable:
+            del editable["dc:title"]
+        if pdf.docinfo is not None and is_junk_title(pdf.docinfo.get("/Title")) and "/Title" in pdf.docinfo:
+            del pdf.docinfo["/Title"]
+        result.title_cleared = True
+        return
+    title = " ".join(str(current).split())
+    if pdf.docinfo is not None and " ".join(str(pdf.docinfo.get("/Title", "")).split()) != title:
+        pdf.docinfo["/Title"] = pikepdf.String(title)
+        result.title_synced = True
 
 
 # ------------------------------------------------------------------ after the normal fixes

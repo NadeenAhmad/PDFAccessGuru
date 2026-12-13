@@ -30,19 +30,25 @@ How to write it:"""
 
 _LENGTH = {
     "brief": """- Write one short sentence (at most about 125 characters) with the figure's main message or purpose.
-  For a chart or diagram, give its main finding or what it shows, not every value.""",
+  For a chart or diagram, give its main finding or what it shows, not every value, and name what the finding is
+  about with the chart's own label (for example "Adults had most studies", not "one group had most").""",
     "standard": """- First decide: is it a simple figure (photo, logo, icon, simple illustration or diagram) or a complex one
   (chart, plot, multi-panel figure, detailed diagram)?
 - Simple figure: one or two short sentences (at most about 180 characters) saying what it shows and why it is there.
 - Complex figure: up to four short sentences (at most about 450 characters). Start with the main message or finding.
   Then say what is shown (what is plotted against what, with units) and the key results or values for each panel
-  or group. Leave out details the reader cannot use.""",
+  or group. Leave out details the reader cannot use.
+- In a chart, name every category, group or series with its label as written in the chart and give its value; with
+  many of them, name the largest and smallest few. Never write "one category" or "the largest group" without its
+  name.""",
     "detailed": """- First decide: is it a simple figure (photo, logo, icon, simple illustration or diagram) or a complex one
   (chart, plot, multi-panel figure, detailed diagram)?
 - Simple figure: one to three sentences (at most about 300 characters) saying what it shows and why it is there.
 - Complex figure: up to eight short sentences (at most about 1000 characters). Start with the main message or
   finding. Then say what is shown (what is plotted against what, with units), and for each panel or group the key
-  values, trends and notable exceptions. For a diagram, name its parts and how they are connected.""",
+  values, trends and notable exceptions. For a diagram, name its parts and how they are connected.
+- In a chart, name every category, group or series with its label as written in the chart and give its value. Never
+  write "one category" or "the largest group" without its name.""",
 }
 
 _RULES = """- Describe meaning, not looks. Mention a colour, shape or position only when it carries meaning, and then say what

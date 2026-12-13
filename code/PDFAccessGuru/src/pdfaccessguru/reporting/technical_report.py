@@ -33,6 +33,8 @@ def build_technical_report_markdown(report: dict[str, Any]) -> str:
         "",
         f"- Detected violations: {metrics.detected_count}",
         f"- Corrected violations: {metrics.corrected_count}",
+        f"- Violations that disappeared: {metrics.fixed_count}",          # 1.2
+        f"- Violations that appeared: {metrics.new_count}",
         f"- Remaining violations: {metrics.remaining_count}",
         f"- Correction rate: {metrics.correction_rate * 100:.1f}% (per occurrence; see note)",
         f"- Passes veraPDF PDF/UA-1: {'yes' if metrics.passes_verapdf else 'no'}",

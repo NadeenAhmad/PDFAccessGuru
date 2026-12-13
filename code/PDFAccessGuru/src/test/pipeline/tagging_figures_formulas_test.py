@@ -133,7 +133,8 @@ def test_table_rules_frames_and_text_boxes_stay_decoration(tmp_path):
     page.insert_text((80, 455), "Note: all times are rounded to the minute.", fontsize=10)
     document.save(tmp_path / "in.pdf")
     result = _tag(tmp_path / "in.pdf", tmp_path / "out.pdf")
-    assert result.elements["Figure"] == 0 and result.elements["Table"] == 1
+    # 1.2: the table with only horizontal rules is a table too (before, only the ruled one was)
+    assert result.elements["Figure"] == 0 and result.elements["Table"] == 2
     with pikepdf.open(tmp_path / "out.pdf") as pdf:
         marks = _marks(pdf)
         assert marks[("path", "/Figure")] == 0 and marks[("text", "/Figure")] == 0

@@ -266,7 +266,11 @@ def _render_box(document, box) -> bytes | None:
 
 
 class EditError(ValueError):
-    pass
+    """Why nothing was saved ("empty", "language", ...); key (1.2): the field it is about, if any."""
+
+    def __init__(self, reason: str, key: str = "") -> None:
+        super().__init__(reason)
+        self.key = key
 
 
 def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = None) -> int:
@@ -274,7 +278,9 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
     Write changed texts into the PDF, and show pictures that were hidden as decoration (key ->
     description). Returns how many things changed. Empty texts and invalid language tags are
     refused (EditError), because they would make the file worse. Everything is saved at once:
-    saving renumbers the objects the keys refer to.
+    saving renumbers the objects the keys refer to. 1.2: a text that is the same as in the file is
+    skipped, also an empty one (an empty picture description the user did not touch must never stop
+    the saving of other changes).
     """
     changed = 0
     with pikepdf.open(fixed) as pdf:
@@ -282,8 +288,11 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
             changed += _unhide(pdf, key, description)
         for key, text in changes.items():
             text = " ".join(text.split())
+            current = _current_text(pdf, key)
+            if current is not None and text == " ".join(current.split()):
+                continue
             if not text:
-                raise EditError("empty")
+                raise EditError("empty", key)
             if key == "title":
                 if document_title(pdf) != text:
                     pdf.docinfo["/Title"] = text
@@ -293,7 +302,7 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
                 continue
             if key == "lang":
                 if not _LANGUAGE_TAG.match(text):
-                    raise EditError("language")
+                    raise EditError("language", key)
                 if str(pdf.Root.get("/Lang") or "") != text:
                     pdf.Root["/Lang"] = pikepdf.String(text)
                     changed += 1
@@ -315,6 +324,28 @@ def apply(fixed: Path, changes: dict[str, str], show: dict[str, str] | None = No
     if changed:
         os.replace(temporary, fixed)
     return changed
+
+
+def _current_text(pdf: pikepdf.Pdf, key: str) -> str | None:
+    """1.2: the text a review field shows now in the file ("" if it has none), or None if the key does not name
+    a picture or formula element, a link or a form field of this file."""
+    if key == "title":
+        return document_title(pdf)
+    if key == "lang":
+        return str(pdf.Root.get("/Lang") or "")
+    try:
+        number, generation, field = key.split("-", 2)
+        obj = pdf.get_object((int(number), int(generation)))
+    except Exception:
+        return None
+    if not isinstance(obj, Dictionary):
+        return None
+    kind_fits = {"Alt": "/S" in obj, "Contents": obj.get("/Subtype") == Name.Link,
+                 "TU": "/FT" in obj or "/Kids" in obj or "/T" in obj}.get(field, False)
+    if not kind_fits:
+        return None
+    value = obj.get("/" + field)
+    return str(value) if isinstance(value, pikepdf.String) else ""
 
 
 def _follow_language(pdf: pikepdf.Pdf, element: Dictionary, text: str) -> None:
@@ -608,7 +639,7 @@ def _unhide(pdf: pikepdf.Pdf, key: str, description: str) -> int:
     """
     description = " ".join(description.split())
     if not description:
-        raise EditError("empty_picture")
+        raise EditError("empty_picture", "describe-" + key)       # 1.2: the field the message is about
     changed = 0
     root = pdf.Root.get("/StructTreeRoot")
     if not isinstance(root, Dictionary):

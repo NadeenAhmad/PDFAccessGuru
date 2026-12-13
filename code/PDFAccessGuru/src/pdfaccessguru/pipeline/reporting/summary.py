@@ -42,6 +42,13 @@ def count_violations_by_name(violations: list) -> dict[str, int]:
     disappears from the counts.
     """
     counts = Counter(_name(violation) for violation in violations)
+    # 1.2: problems veraPDF counted but did not list (files with very many problems) count too
+    listed = Counter(getattr(violation, "rule_id", None) for violation in violations)
+    for rule_id, failed in (getattr(violations, "failed_by_rule", None) or {}).items():
+        if failed > listed[rule_id]:
+            from pdfaccessguru.pipeline.PDFAccessGuruDetect.detect import violation_name
+
+            counts[violation_name(rule_id)] += failed - listed[rule_id]
     return dict(sorted(counts.items()))
 
 
@@ -49,7 +56,7 @@ def build_detection_phase_summary(violations: list[DetectedViolation]) -> PhaseS
     """Build violation metrics for the detection phase."""
     violations_by_name = count_violations_by_name(violations)
     return PhaseSummary(
-        total_detected_violations=len(violations),
+        total_detected_violations=sum(violations_by_name.values()),       # 1.2: also those veraPDF did not list
         total_distinct_violations=len(violations_by_name),
         violation_names=list(violations_by_name.keys()),
         violations_by_name=violations_by_name,
@@ -80,18 +87,27 @@ def build_verification_phase_summary(
             ratio=ratio,
         )
 
+    remaining_total = sum(remaining_by_name.values())        # 1.2: also those veraPDF did not list
     total_corrected_violations = (
-        detection_summary.total_detected_violations - len(remaining_violations)
+        detection_summary.total_detected_violations - remaining_total
     )
+    # 1.2: the net difference said "3 problems fixed" when thousands were fixed and others appeared (user
+    # feedback). Counted by kind: what disappeared of each kind, and what appeared.
+    detected_by_name = detection_summary.violations_by_name
+    names = set(detected_by_name) | set(remaining_by_name)
+    fixed = sum(max(0, detected_by_name.get(name, 0) - remaining_by_name.get(name, 0)) for name in names)
+    new = sum(max(0, remaining_by_name.get(name, 0) - detected_by_name.get(name, 0)) for name in names)
 
     return PhaseSummary(
-        total_detected_violations=len(remaining_violations),
+        total_detected_violations=remaining_total,
         total_distinct_violations=len(remaining_by_name),
         violation_names=list(remaining_by_name.keys()),
         violations_by_name=remaining_by_name,
         total_corrected_violations=total_corrected_violations,
         corrected_by_name=corrected_by_name,
         contexts_by_name=contexts_by_name,
+        total_fixed_violations=fixed,
+        total_new_violations=new,
     )
 
 

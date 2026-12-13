@@ -8,6 +8,9 @@ on every computer without extra downloads.
    figures.py  (1.1) groups drawings and picture pieces that belong together into one figure
                region with its labels (charts, diagrams); lines, frames and dots stay decoration.
    formulas.py (1.1) finds display equations (Formula); math inside a sentence stays text.
+   tables.py   (1.2) finds tables without a full grid: only horizontal rules (LaTeX booktabs),
+               rules drawn as thin rectangles or pictures, or no rules next to a "Table N"
+               caption; running text, lists and charts stay as they are.
 2. marking.py  marks every piece of the page content with the item it belongs to (MCIDs), or as
                decoration; text is never hidden.
 3. builder.py  builds the tag tree (headings, paragraphs, lists, figures, tables, links inside

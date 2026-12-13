@@ -176,7 +176,9 @@ def _fix_one(source: Path, args: argparse.Namespace) -> int:
     metrics = build_report_metrics(report)
     _say("")
     _say(f"Passes the automatic check: {'Yes' if metrics.passes_verapdf else 'No'}")
-    _say(f"Problems fixed: {metrics.corrected_count}. Still open: {metrics.remaining_count}.")
+    # 1.2: the problems that disappeared, and apart from them the ones that appeared while fixing
+    new = f" New problems that appeared while fixing: {metrics.new_count}." if metrics.new_count else ""
+    _say(f"Problems fixed: {metrics.fixed_count}.{new} Still open: {metrics.remaining_count}.")
     if metrics.review_items:
         _say(f"Texts the tool wrote for you to review: {len(metrics.review_items)}"
              + ("" if include_review else " (add --review-list to list them in the report)"))
@@ -196,7 +198,7 @@ def _fix_one(source: Path, args: argparse.Namespace) -> int:
 def _cmd_check(args: argparse.Namespace) -> int:
     import pikepdf
 
-    from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.verapdf_runner import run_verapdf
+    from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.verapdf_runner import run_verapdf, total_count
     from pdfaccessguru.pipeline.text_tagging import measure_text_tagging
 
     source = _input_pdf(args.file)
@@ -213,7 +215,7 @@ def _cmd_check(args: argparse.Namespace) -> int:
     _say(f"{source.name}")
     _say(f"Passes the automatic check: {'Yes' if not violations else 'No'}")
     if violations:
-        _say(f"Problems found: {len(violations)} (of {kinds} different kinds)")
+        _say(f"Problems found: {total_count(violations)} (of {kinds} different kinds)")   # 1.2: also those veraPDF did not list
     if tagging["total"]:
         _say(f"Text that a screen reader can read: {tagging['tagged_share'] * 100:.0f}%")
     _say("Nothing was changed. Use 'pdfaccessguru fix' to fix the file.")

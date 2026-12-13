@@ -76,6 +76,9 @@ TEXT = {
         "n_fixed": "Problems fixed",
         "n_open": "Still open",
         "n_check": "Texts to review",
+        # 1.2: problems that appeared while fixing, apart from the fixed ones (the net number said "3 fixed")
+        "n_new": "While fixing, {n} other problems appeared. Many are only found after other fixes. They are "
+                 "counted in “Still open”.",
         "next_steps": "Next steps",
         "download_pdf_short": "The accessible PDF",
         "report_pdf_note": "The report as an accessible PDF",
@@ -273,6 +276,11 @@ TEXT = {
         "reviewed_formulas": "I have checked all formula descriptions",
         "reviewed_links": "I have checked all link descriptions",
         "reviewed_fields": "I have checked all form field descriptions",
+        # 1.2: every "text to review" on the result page can be ticked off on the review page
+        "reviewed_document": "I have checked the title and the language",
+        "group_other": "Other things to check",
+        "reviewed_other": "I have checked this",
+        "go_to_field": "Go to the text",
         "nothing_written": "The tool did not write any other texts for this file.",
         "save": "Save my changes",
         "back": "Back to the results",
@@ -352,6 +360,8 @@ TEXT = {
         "n_fixed": "Behobene Probleme",
         "n_open": "Noch offen",
         "n_check": "Texte zum Durchsehen",
+        "n_new": "Beim Beheben sind {n} andere Probleme aufgetaucht. Viele werden erst nach anderen Korrekturen "
+                 "gefunden. Sie sind in „Noch offen“ mitgezählt.",
         "next_steps": "Nächste Schritte",
         "download_pdf_short": "Die barrierefreie PDF",
         "report_pdf_note": "Der Bericht als barrierefreie PDF",
@@ -559,6 +569,10 @@ TEXT = {
         "reviewed_formulas": "Ich habe alle Formelbeschreibungen durchgesehen",
         "reviewed_links": "Ich habe alle Linkbeschreibungen durchgesehen",
         "reviewed_fields": "Ich habe alle Beschreibungen von Formularfeldern durchgesehen",
+        "reviewed_document": "Ich habe den Titel und die Sprache durchgesehen",
+        "group_other": "Weiteres zum Durchsehen",
+        "reviewed_other": "Ich habe das durchgesehen",
+        "go_to_field": "Zum Text",
         "nothing_written": "Das Werkzeug hat für diese Datei keine weiteren Texte geschrieben.",
         "save": "Meine Änderungen speichern",
         "back": "Zurück zu den Ergebnissen",

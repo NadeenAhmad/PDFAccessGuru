@@ -16,6 +16,7 @@ import pymupdf as fitz
 from pdfaccessguru.pipeline.PDFAccessGuruCorrect.correctors.descriptions.pictures import CAPTION_START
 from pdfaccessguru.tagging.figures import drop_chart_tables, group_figures
 from pdfaccessguru.tagging.formulas import find_formulas
+from pdfaccessguru.tagging.tables import find_open_tables, rule_lines, rules
 
 _NUMBERED_HEADING = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,2})*)\.?\s+\S")      # "2 Methods", "2.3.1 Data"
 _ROMAN_HEADING = re.compile(r"^\s*([IVX]{1,4})\.\s+\S")                      # "IV. RESULTS"
@@ -244,7 +245,8 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
         page = document[index]
         height = page.rect.height
         items: list[Item] = []
-        tables = drop_chart_tables(page, _tables(page, index), data)     # a chart with grid lines is no table
+        # 1.2: also tables with only horizontal rules (or none, next to a "Table N" caption)
+        tables = drop_chart_tables(page, _tables(page, index, data, body), data)     # a chart with grid lines is no table
         table_areas = [item.rect for item in tables if item.kind == "Table"]
         directions: Counter = Counter()
         for block in data["blocks"]:
@@ -579,15 +581,32 @@ def _nest_lists(items: list[Item]) -> None:
         previous = item
 
 
-def _tables(page: fitz.Page, page_index: int) -> list[Item]:
-    """Tables PyMuPDF finds from their ruling lines: a Table item, then its cells row by row."""
+def _tables(page: fitz.Page, page_index: int, data: dict | None = None, body: float = 10.0) -> list[Item]:
+    """Tables PyMuPDF finds from their ruling lines: a Table item, then its cells row by row.
+    1.2: rules drawn as thin pictures count as ruling lines too, and tables.py then finds the
+    tables that have only horizontal rules (or none, right next to their caption)."""
     found: list[Item] = []
+    data = data if data is not None else page.get_text("dict")
     try:
-        tables = page.find_tables().tables
+        horizontal, vertical, pictures = rules(page, data)
+        tables = page.find_tables(add_lines=rule_lines(pictures) or None).tables
     except Exception:
         return found
+    # 1.2: a grid whose rules run on past its edges is only the inner part of a table without an
+    # outer frame (its first and last column, header row or last row are missing): tables.py reads
+    # the whole table; where it finds none, the inner part stays as before
+    partial = [_part_of_bigger(fitz.Rect(table.bbox), horizontal, vertical) for table in tables]
+    try:
+        found_open = find_open_tables(page, page_index, data, _table_captions(data, body),
+                                      [fitz.Rect(table.bbox) for table, part in zip(tables, partial) if not part],
+                                      len(tables))
+    except Exception:
+        found_open = []                         # (a page the new finder cannot read keeps its text)
+    open_areas = [item.rect for item in found_open if item.kind == "Table"]
     for number, table in enumerate(tables):
         if table.row_count < 2 or table.col_count < 2:
+            continue
+        if partial[number] and any(fitz.Rect(table.bbox).intersects(area) for area in open_areas):
             continue
         header_row = 0 if table.header is not None and not table.header.external else -1
         rows = table.rows
@@ -614,7 +633,40 @@ def _tables(page: fitz.Page, page_index: int) -> list[Item]:
             found += cells
         # otherwise (overlapping or missing cells) the text stays as paragraphs: a broken
         # table is worse for a screen reader than plain text
-    return found
+    return found + found_open
+
+
+def _part_of_bigger(box: fitz.Rect, horizontal: list[fitz.Rect], vertical: list[fitz.Rect]) -> bool:
+    """1.2: whether rules inside a table's area reach well beyond it (more than 10 points)."""
+    return any(box.y0 - 1 <= rule.y0 and rule.y1 <= box.y1 + 1 and rule.x0 < box.x1 and rule.x1 > box.x0
+               and (rule.x0 < box.x0 - 10 or rule.x1 > box.x1 + 10) for rule in horizontal) or \
+        any(box.x0 - 1 <= rule.x0 and rule.x1 <= box.x1 + 1 and rule.y0 < box.y1 and rule.y1 > box.y0
+            and (rule.y0 < box.y0 - 10 or rule.y1 > box.y1 + 10) for rule in vertical)
+
+
+def _table_captions(data: dict, body: float) -> list[fitz.Rect]:
+    """1.2: where the table captions of a page are ("Table 2: ...", "TABELLE 1"), before the
+    text is read into items: caption lines at the start of a text block, or inside one when
+    the label is bold (a caption set right under the last table row lands in its block)."""
+    captions = []
+    for block in data.get("blocks", []):
+        lines = _lines_of(block) if block.get("type") != 1 else []
+        for start, first in enumerate(lines):
+            if not _TABLE_CAPTION.match(first.text) or (start and not (first.bold or first.lead_bold)):
+                continue
+            kept = [first]
+            for line in lines[start + 1:]:       # (not the first table row, when it sits in the same block)
+                if line.rect.y0 - kept[-1].rect.y1 > kept[-1].rect.height * 0.6 or line.rect.x0 < first.rect.x0 - 20:
+                    break
+                kept.append(line)
+            item = Item("P", 0, fitz.Rect(first.rect), kept, text=" ".join(line.text for line in kept))
+            if _is_caption(item, body):
+                rect = fitz.Rect(first.rect)
+                for line in kept[1:]:
+                    rect |= line.rect
+                captions.append(rect)
+            break
+    return captions
 
 
 def _is_regular(cells: list[Item], row_count: int, col_count: int) -> bool:

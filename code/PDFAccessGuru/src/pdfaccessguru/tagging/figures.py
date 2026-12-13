@@ -9,6 +9,11 @@ figure; paragraphs, captions, headings and table text never do. Regions that are
 frame or a box around text, a table grid, a page background or tiny (a dot, a small symbol) stay
 decoration.
 
+1.2: words drawn as shapes (chart labels, tick numbers and axis titles that a plotting program
+turned into outlines) join the figure they stand next to, so the crop for the description shows
+them. Pictures side by side in a row above one figure caption, with nothing but short labels in
+between, are one figure (a row of icons with a word below each).
+
 layout.py calls group_figures() for every page, marking.py gives every drawing, picture and label
 inside a region the region's MCID, and builder.py writes the region's bounding box (/BBox, which
 the picture description fix uses to crop the region).
@@ -16,6 +21,7 @@ the picture description fix uses to crop the region).
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 
@@ -29,6 +35,8 @@ GRID_GAP = 24.0      # pictures of the same size in a row or grid this close are
 TINY = 40.0          # a region that fits into TINY x TINY points is a dot, symbol or icon
 MIN_SHARE = 0.005    # ... and so is a region covering less than this share of the page
 THIN = 12.0          # thinner than this: a line or rule, never a figure on its own
+OUTLINE_REACH = 22.0  # 1.2: words drawn as shapes this close to a figure (or to its other such words) belong to it
+ROW_GAP = 0.8         # 1.2: pictures in a row under one caption: gaps up to this share of their height
 _LABEL_WORDS = 6     # labels are short: at most this many words ...
 _LABEL_CHARS = 40    # ... and letters per line
 _TEXT_DENSE = 0.35   # text covering more than this share of a region: a text box, not a figure
@@ -37,6 +45,10 @@ _GRID_DENSE = 0.15   # ... or, for regions of straight lines only, a table grid
 _CAPTION = re.compile(r"^\s*(fig(ure)?\.?|abb(ildung)?\.?|image|bild|chart|diagram|grafik|foto|photo|"
                       r"table|tab\.|tabelle|listing|algorithm)\s*\d", re.IGNORECASE)
 _WORD = re.compile(r"[^\W\d_]{2,}")
+# 1.2: a figure caption (not a table's) and a subcaption of one part of a figure: "(a) Before", "(ii) After"
+_FIGURE_CAPTION = re.compile(r"^\s*(fig(ure)?s?\.?|abb(ildung)?\.?|image|bild|chart|diagram|grafik|foto|photo)\s*\d",
+                             re.IGNORECASE)
+_SUBCAPTION = re.compile(r"^\s*\((?:[a-z]|[ivx]{1,4})\)\s*\S")
 _NUMBERED_HEADING = re.compile(r"^\s*((?:\d+|[A-Z])(?:\.\d+)*)\.?\s+[A-Z][A-Za-z]{2,}")
 
 
@@ -49,6 +61,7 @@ class _Part:
     labels: list = field(default_factory=list)     # text items that are labels of the figure
     drawn: fitz.Rect | None = None                 # the drawn part only
     near: list = field(default_factory=list)       # labels next to the drawn part (tick labels)
+    glyphs: int = 0                                # 1.2: drawings that are letters drawn as shapes
 
     def __post_init__(self) -> None:
         if self.drawn is None:
@@ -62,7 +75,12 @@ class _Part:
         self.pictures += other.pictures
         self.labels += other.labels
         self.near += other.near
+        self.glyphs += other.glyphs
 
+    def take_label(self, other: "_Part") -> None:
+        """1.2: words drawn as shapes widen the figure's area, not its drawn part (labels never reach on)."""
+        self.rect = _union(self.rect, other.rect)
+        self.labels += other.labels
 
 def _is_straight(drawing: dict) -> bool:
     for entry in drawing.get("items", []):
@@ -85,6 +103,30 @@ def _visible(drawing: dict) -> bool:
     if stroke is None and fill is not None and all(value > 0.99 for value in fill):
         return False                                     # white on white: a background or an eraser
     return (drawing.get("fill_opacity") or 1) > 0.01 or (drawing.get("stroke_opacity") or 1) > 0.01
+
+
+def _is_glyph(drawing: dict, body: float) -> bool:
+    """1.2: a letter or digit drawn as a shape: filled, not stroked, no bigger than a letter."""
+    rect = drawing["rect"]
+    return drawing.get("color") is None and drawing.get("fill") is not None and \
+        max(rect.width, rect.height) <= max(2 * body, 14.0)
+
+
+def _is_outline_label(region: "_Part", page_rect: fitz.Rect, body: float) -> bool:
+    """
+    1.2: a word or a few short lines drawn as shapes (text turned into outlines): only letter-sized
+    filled shapes, some of them curved or slanted, no taller than a few lines.
+    """
+    rect = region.rect
+    return (not region.pictures and region.drawings > 0 and region.glyphs == region.drawings and not region.straight
+            and min(rect.width, rect.height) <= 4 * body and max(rect.width, rect.height) <= page_rect.width * 0.5)
+
+
+def _gap(a: fitz.Rect, b: fitz.Rect) -> float:
+    """1.2: the shortest distance between two rectangles (0 when they touch or overlap)."""
+    dx = max(b.x0 - a.x1, a.x0 - b.x1, 0.0)
+    dy = max(b.y0 - a.y1, a.y0 - b.y1, 0.0)
+    return math.hypot(dx, dy)
 
 
 def _expanded(rect: fitz.Rect, by: float) -> fitz.Rect:
@@ -261,6 +303,183 @@ def _join_picture_grids(regions: list[_Part], holds_prose) -> list[_Part]:
     return result
 
 
+def _join_captioned_rows(regions: list[_Part], text_items: list, labels: list, blocked, page_rect: fitz.Rect,
+                         body: float) -> tuple[list[_Part], set[int]]:
+    """
+    1.2: pictures side by side in a row (about the same height, small gaps, no text but short labels
+    between them) above ONE figure caption are one figure: e.g. a row of icons, each with a word
+    below. Nothing but short labels may lie between the row and the caption, and no picture may
+    have a caption or a subcaption ("(a) ...") of its own, so two figures with two captions and
+    sub-figures with their own subcaptions stay apart. The labels between the row and the caption
+    (text, or words drawn as shapes) join the figure. Returns the regions and the labels taken.
+    """
+    photos = sorted((region for region in regions if region.pictures), key=lambda region: region.drawn.x0)
+    if len(photos) < 2 or len(photos) > 200:
+        return regions, set()
+    captions = [item for item in text_items if item.lines and _FIGURE_CAPTION.match(item.lines[0].text)]
+    subcaptions = [item for item in text_items if item.lines and _SUBCAPTION.match(item.lines[0].text)]
+    if not captions:
+        return regions, set()
+    parent = list(range(len(photos)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    for i, a in enumerate(photos):
+        for j in range(i + 1, len(photos)):
+            ra, rb = a.drawn, photos[j].drawn
+            low, high = sorted((ra.height, rb.height))
+            overlap = min(ra.y1, rb.y1) - max(ra.y0, rb.y0)
+            gap = rb.x0 - ra.x1
+            if high <= 0 or low / high < 0.6 or overlap < 0.6 * low:
+                continue                                 # not the same height, or not side by side
+            if -2 <= gap <= max(GRID_GAP, ROW_GAP * low) and not blocked(_union(ra, rb)):
+                parent[find(i)] = find(j)
+    groups: dict[int, list[_Part]] = {}
+    for index, photo in enumerate(photos):
+        groups.setdefault(find(index), []).append(photo)
+
+    def x_overlap(a: fitz.Rect, b: fitz.Rect) -> bool:
+        return min(a.x1, b.x1) > max(a.x0, b.x0)
+
+    taken: set[int] = set()
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        row = fitz.Rect(group[0].drawn)
+        for member in group[1:]:
+            row = _union(row, member.drawn)
+        reach = max(page_rect.height * 0.12, row.height)
+        below = [item for item in captions if item.rect.y0 >= row.y1 - 2 and x_overlap(item.rect, row)
+                 and item.rect.y0 - row.y1 <= reach]
+        if not below:
+            continue
+        caption = min(below, key=lambda item: item.rect.y0)
+        if abs(_center(caption.rect).x - _center(row).x) > 0.15 * row.width + 10 and \
+                caption.rect.width < 0.6 * row.width:
+            continue                                     # the caption of one picture (one column), not of the row
+        between = fitz.Rect(row.x0, row.y1, row.x1, caption.rect.y0)
+        if blocked(between):
+            continue                                     # a paragraph or a subcaption between row and caption
+        if any(other is not caption and x_overlap(other.rect, member.drawn)
+               and member.drawn.y1 - 2 <= other.rect.y0 <= member.drawn.y1 + reach
+               for member in group for other in captions + subcaptions):
+            continue                                     # a picture with a caption of its own
+        area = fitz.Rect(row.x0 - 4, row.y0, row.x1 + 4, caption.rect.y0)
+        if any(not _is_outline_label(other, page_rect, body) and area.contains(_center(other.drawn))
+               for other in regions if all(other is not member for member in group)):
+            continue                                     # another picture or drawing between them: keep apart
+        if any(item.lines and area.contains(_center(item.rect)) and all(item is not label for label in labels)
+               for item in text_items if item is not caption):
+            continue                                     # text between them that is no short label
+        for member in group[1:]:
+            group[0].take(member)
+        for other in [other for other in regions if all(other is not member for member in group)]:
+            if _is_outline_label(other, page_rect, body) and area.contains(_center(other.rect)):
+                # a word drawn as shapes under one of the pictures
+                group[0].take_label(other)
+                regions = [region for region in regions if region is not other]
+        for label in labels:
+            if id(label) not in taken and area.contains(_center(label.rect)):
+                group[0].labels.append(label)
+                group[0].rect = _union(group[0].rect, label.rect)
+                taken.add(id(label))
+        regions = [region for region in regions if all(region is not member for member in group[1:])]
+    return regions, taken
+
+
+def _join_outline_labels(figures: list[_Part], others: list[_Part], blocked, page_rect: fitz.Rect,
+                         body: float) -> set[int]:
+    """
+    1.2: words drawn as shapes (text that a plotting program turned into outlines: category names,
+    tick numbers, axis titles) join the figure they stand next to, so its area (and the crop for
+    its description) shows them. The closest pairs join first, also through each other (an axis
+    title next to the tick numbers), and each word joins one figure only: so the labels between two
+    charts go to the nearer one and two charts never join through their labels. Never across a
+    paragraph, a caption or a subcaption, never into another figure, never more than OUTLINE_REACH
+    away. Returns the regions (ids) that joined a figure.
+    """
+    words = [region for region in others if _is_outline_label(region, page_rect, body)]
+    # only drawn figures (charts, diagrams: some lines or shapes that are no letters) take them; next
+    # to a photo or a logo they may be another logo's name
+    anchors = [figure for figure in figures if figure.drawings > figure.glyphs]
+    if not words or not anchors or len(words) > 2000:
+        return set()
+    nodes = anchors + words
+    rects = [fitz.Rect(node.rect) for node in nodes]
+    pairs = []
+    for w, word in enumerate(words, start=len(anchors)):
+        for a in range(len(anchors)):
+            gap = _gap(rects[w], rects[a])
+            if gap <= OUTLINE_REACH:
+                pairs.append((gap, a, w))
+    cell = OUTLINE_REACH
+    grid: dict[tuple[int, int], list[int]] = {}
+    for w in range(len(anchors), len(nodes)):
+        area = _expanded(rects[w], OUTLINE_REACH)
+        seen: set[int] = set()
+        for gx in range(int(area.x0 // cell), int(area.x1 // cell) + 1):
+            for gy in range(int(area.y0 // cell), int(area.y1 // cell) + 1):
+                for other in grid.get((gx, gy), ()):
+                    if other not in seen:
+                        seen.add(other)
+                        gap = _gap(rects[w], rects[other])
+                        if gap <= OUTLINE_REACH:
+                            pairs.append((gap, other, w))
+        rect = rects[w]
+        for gx in range(int(rect.x0 // cell), int(rect.x1 // cell) + 1):
+            for gy in range(int(rect.y0 // cell), int(rect.y1 // cell) + 1):
+                grid.setdefault((gx, gy), []).append(w)
+    parent = list(range(len(nodes)))
+    anchor_of = [index if index < len(anchors) else None for index in range(len(nodes))]
+    area = list(rects)                                    # the area of each group so far
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def join(u: int, v: int) -> bool:
+        ru, rv = find(u), find(v)
+        if ru == rv or (anchor_of[ru] is not None and anchor_of[rv] is not None):
+            return False                                  # each word joins one figure; figures never join here
+        joined = _union(area[ru], area[rv])
+        anchor = anchor_of[ru] if anchor_of[ru] is not None else anchor_of[rv]
+        if blocked(joined):
+            return False                                  # a paragraph, caption or subcaption in between
+        if anchor is not None and any(joined.intersects(figure.rect) for figure in figures
+                                      if figure is not anchors[anchor]):
+            return False                                  # it would reach into another figure
+        parent[rv] = ru
+        area[ru] = joined
+        anchor_of[ru] = anchor
+        return True
+
+    for _, u, v in sorted(pairs):
+        join(u, v)
+    # words still on their own (an axis title beside the column of names, but nearer the middle than
+    # any one name) join the figure whose area, with the words it took, they stand next to
+    for _ in range(50):
+        loose = {find(w) for w in range(len(anchors), len(nodes)) if anchor_of[find(w)] is None}
+        if not loose or len(loose) > 300:
+            break
+        held = {find(a) for a in range(len(anchors))}
+        candidates = sorted((_gap(area[w], area[a]), a, w) for w in loose for a in held)
+        if not any(gap <= OUTLINE_REACH and join(a, w) for gap, a, w in candidates):
+            break
+    taken: set[int] = set()
+    for w in range(len(anchors), len(nodes)):
+        anchor = anchor_of[find(w)]
+        if anchor is not None:
+            anchors[anchor].take_label(nodes[w])
+            taken.add(id(nodes[w]))
+    return taken
+
+
 def is_tiny(rect: fitz.Rect, page_rect: fitz.Rect, picture: bool = False) -> bool:
     """
     A dot, a symbol or a small icon: too small to be a figure of its own. Drawings must also
@@ -295,6 +514,14 @@ def group_figures(page: fitz.Page, items: list, table_areas: list[fitz.Rect], bo
         area = _expanded(rect, 1)
         return any(area.contains(point) for point in prose_centers)
 
+    # 1.2: subcaptions ("(a) Before") part the pieces of a figure; nothing that joins may hold one
+    subcaption_centers = [_center(line.rect) for item in text_items
+                          if item.lines and _SUBCAPTION.match(item.lines[0].text) for line in item.lines]
+
+    def blocked(rect: fitz.Rect) -> bool:
+        area = _expanded(rect, 1)
+        return holds_prose(rect) or any(area.contains(point) for point in subcaption_centers)
+
     # 1. the parts: visible drawings (no page backgrounds or frames, no table rules, no boxes
     #    around text) and raster pictures
     parts: list[_Part] = []
@@ -306,7 +533,7 @@ def group_figures(page: fitz.Page, items: list, table_areas: list[fitz.Rect], bo
             continue                                     # a page background or frame, a table rule
         if rect.width > 2 * THIN and rect.height > 2 * THIN and holds_prose(rect):
             continue                                     # a box, frame or background behind text
-        parts.append(_Part(rect, 1, _is_straight(drawing)))
+        parts.append(_Part(rect, 1, _is_straight(drawing), glyphs=int(_is_glyph(drawing, body))))   # 1.2: glyphs
     pictures = [item for item in items if item.kind == "Figure"]
     for item in pictures:
         parts.append(_Part(fitz.Rect(item.rect), 0, False, [item]))
@@ -322,6 +549,10 @@ def group_figures(page: fitz.Page, items: list, table_areas: list[fitz.Rect], bo
         regions.append(merged)
     regions = _join_picture_grids([region for region in regions if not in_table(region.drawn)], holds_prose) + \
         [region for region in regions if in_table(region.drawn)]       # pictures in table cells stay apart
+    # 1.2: a row of pictures above one caption (icons with a word below each) is one figure
+    free, taken_by_rows = _join_captioned_rows([region for region in regions if not in_table(region.drawn)],
+                                               text_items, labels, blocked, page_rect, body)
+    regions = free + [region for region in regions if in_table(region.drawn)]
 
     # 3. clusters that are more than a line grow: labels inside or next to them join, and
     #    clusters close to each other join, as long as no paragraph text lies in between
@@ -353,7 +584,7 @@ def group_figures(page: fitz.Page, items: list, table_areas: list[fitz.Rect], bo
             return "beyond"
         return None
 
-    free_labels = list(labels)
+    free_labels = [label for label in labels if id(label) not in taken_by_rows]
     for _ in range(8):
         changed = False
         growing = [region for region in regions if grows(region)]
@@ -401,6 +632,10 @@ def group_figures(page: fitz.Page, items: list, table_areas: list[fitz.Rect], bo
         if not region.pictures and region.straight and region.drawings < 6:
             continue                                     # a frame, a shaded box or a few rules
         figures.append(region)
+
+    # 1.2: words drawn as shapes next to a figure (chart labels turned into outlines) join it
+    _join_outline_labels(figures, [region for region in regions if all(region is not figure for figure in figures)
+                                   and not in_table(region.drawn)], blocked, page_rect, body)
 
     taken_pictures = {id(picture) for region in figures for picture in region.pictures}
     taken_labels = {id(label) for region in figures for label in region.labels}

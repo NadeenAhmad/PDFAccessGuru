@@ -78,7 +78,10 @@ class Verdict:
 
 
 def _counts(findings) -> Counter:
-    return Counter(finding.rule_id for finding in findings)
+    # 1.2: veraPDF's count of each rule, also of problems it did not list (files with very many problems)
+    from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.verapdf_runner import rule_counts
+
+    return rule_counts(findings)
 
 
 def judge_fix(
