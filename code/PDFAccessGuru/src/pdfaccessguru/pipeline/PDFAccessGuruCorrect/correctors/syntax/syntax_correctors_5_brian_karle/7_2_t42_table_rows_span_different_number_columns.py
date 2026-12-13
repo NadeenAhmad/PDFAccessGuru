@@ -55,10 +55,13 @@ def correct_table_rows_span_different_number_columns(
     """
     Correct veraPDF rule 7.2-42.
 
-    The LLM receives the complete logical table and chooses the intended number
-    of columns. Grid construction, response validation and the PDF modification
-    are deterministic. Only /ColSpan values on cells at a row's right boundary
-    are changed, so existing cells and their content are never removed.
+    Only column counts that keep every cell are considered. When a single
+    count is possible (typically the widest row, e.g. Word tables with merged
+    cells but no /ColSpan), it is applied without an LLM call. When several are
+    possible, the LLM receives the complete logical table and chooses one of
+    them. Grid construction, response validation and the PDF modification are
+    deterministic. Only /ColSpan values on cells at a row's right boundary are
+    changed, so existing cells and their content are never removed.
     """
     # Resolve custom structure tags before validating and reading the table.
     table = detected_violation.affected_element
@@ -74,35 +77,71 @@ def correct_table_rows_span_different_number_columns(
     if len(set(model.row_widths)) <= 1:
         return
 
-    # The LLM receives structure and content context, but never edits the PDF itself.
-    table_json = _render_table_json(model)
-    if len(table_json) > _MAX_TABLE_JSON_LENGTH:
+    # Keep only the column counts that can be reached without removing cells.
+    plans = {
+        target: plan
+        for target in sorted(set(model.row_widths))
+        if (plan := _feasible_plan(table, model, target, detected_violation, role_map))
+    }
+    if not plans:
         raise _correction_error(
-            detected_violation, "table representation is too large for the LLM"
+            detected_violation, "no column count keeps every table cell"
         )
 
-    correct_column_count = determine_correct_column_count(table_json)
-    # Only validated, deterministic span changes are considered for application.
-    _validate_column_count(correct_column_count, model, detected_violation)
-    span_changes = _plan_column_span_changes(
-        model, correct_column_count, detected_violation
-    )
+    if len(plans) == 1:
+        correct_column_count = next(iter(plans))
+        review_message = (
+            "Cells of a table were widened so that all rows have the same number "
+            "of columns. Please check the table."
+        )
+    else:
+        # The LLM receives structure and content context, but never edits the PDF itself.
+        table_json = _render_table_json(model, sorted(plans))
+        if len(table_json) > _MAX_TABLE_JSON_LENGTH:
+            raise _correction_error(
+                detected_violation, "table representation is too large for the LLM"
+            )
+        correct_column_count = determine_correct_column_count(table_json)
+        # Only validated, deterministic span changes are considered for application.
+        _validate_column_count(correct_column_count, plans, detected_violation)
+        review_message = (
+            "Cells of a table were widened or narrowed based on a language model "
+            "decision. Please check the table."
+        )
 
-    # Simulate every change before touching the PDF. This catches interactions
-    # with RowSpan cells and guarantees that failed corrections remain atomic.
-    span_overrides = {
-        cell.cell_id: column_span
-        for cell, column_span in span_changes.values()
-    }
-    corrected_model = _build_table_model(
-        table, detected_violation, role_map, span_overrides
-    )
-    if not corrected_model.row_widths or any(
-        width != correct_column_count for width in corrected_model.row_widths
-    ):
-        raise _correction_error(detected_violation, "could not create a rectangular table grid")
-    for cell, column_span in span_changes.values():
+    for cell, column_span in plans[correct_column_count].values():
         _write_column_span(cell.element, column_span)
+    # One note per table, not per changed cell.
+    report_review(review_message)
+
+
+def _feasible_plan(
+    table: Dictionary,
+    model: _TableModel,
+    target: int,
+    detected_violation: DetectedViolation,
+    role_map: Dictionary | None,
+) -> dict[str, tuple[_Cell, int]] | None:
+    """Plan the /ColSpan changes for one column count, or None if it removes cells.
+
+    Every plan is simulated before anything is written. This catches
+    interactions with RowSpan cells and keeps failed corrections atomic.
+    """
+    try:
+        span_changes = _plan_column_span_changes(model, target, detected_violation)
+        span_overrides = {
+            cell.cell_id: column_span for cell, column_span in span_changes.values()
+        }
+        corrected_model = _build_table_model(
+            table, detected_violation, role_map, span_overrides
+        )
+    except CouldNotCorrectDetectedViolationException:
+        return None
+    if not corrected_model.row_widths or any(
+        width != target for width in corrected_model.row_widths
+    ):
+        return None
+    return span_changes
 
 
 def determine_correct_column_count(table_json: str) -> int:
@@ -380,9 +419,8 @@ def _accessible_text(element: Dictionary) -> str | None:
     return " ".join(dict.fromkeys(values))[:1000] or None
 
 
-def _render_table_json(model: _TableModel) -> str:
-    """Serialize the logical table and column-count candidates for the LLM."""
-    candidate_column_counts = sorted(set(model.row_widths))
+def _render_table_json(model: _TableModel, candidate_column_counts: list[int]) -> str:
+    """Serialize the logical table and the possible column counts for the LLM."""
     serializable = {
         "explicit_tr_count": model.row_count,
         "row_widths": model.row_widths,
@@ -405,12 +443,12 @@ def _render_table_json(model: _TableModel) -> str:
 
 def _validate_column_count(
     column_count: int,
-    model: _TableModel,
+    plans: dict[int, dict[str, tuple[_Cell, int]]],
     detected_violation: DetectedViolation,
 ) -> None:
-    """Reject an LLM choice that is not an observed, supported row width."""
+    """Reject an LLM choice that is not one of the offered column counts."""
     if (
-        column_count not in set(model.row_widths)
+        column_count not in plans
         or column_count < 1
         or column_count > _MAX_TABLE_COLUMNS
     ):
@@ -475,7 +513,6 @@ def _write_column_span(cell: Dictionary, column_span: int) -> None:
             del table_attributes["/ColSpan"]
     else:
         table_attributes["/ColSpan"] = Integer(column_span)
-        report_review("A table cell column span was changed based on a language model decision. Please check the table.")
 
 
 def _correction_error(
