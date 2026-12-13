@@ -1,5 +1,4 @@
 import importlib
-import json
 from unittest.mock import MagicMock, patch
 
 import pikepdf
@@ -77,11 +76,12 @@ def _column_span(cell: pikepdf.Object) -> int:
     return int(str(column_span))
 
 
-@patch.object(column_count_module, "determine_correct_column_count", return_value=4)
+@patch.object(column_count_module, "determine_correct_column_count")
 def test_correct_table_rows_span_different_number_columns_02(
     mock_determine: MagicMock,
 ):
-    """Correct the corpus PDF and verify the calculated veraPDF row widths."""
+    """Correct the corpus PDF. Rows span 4, 3, 4, 4, 4 columns (as veraPDF reports);
+    only 4 keeps every cell, so no LLM call is needed."""
     run_generic_corrector_test(
         rule_id="7.2-43",
         test_pdf_file="veraPDF_corpus/7.2-t43-fail-a.pdf",
@@ -94,22 +94,11 @@ def test_correct_table_rows_span_different_number_columns_02(
         affected_element_detector=_table,
     )
 
-    mock_determine.assert_called_once()
-    call_args = mock_determine.call_args
-    assert call_args is not None
-    table_json = call_args.args[0]
-    assert isinstance(table_json, str)
-    sent_table = json.loads(table_json)
-
-    # These are the same calculated values shown by veraPDF: rows 1 and 2
-    # span four and three columns respectively.
-    assert sent_table["row_widths"] == [4, 3, 4, 4, 4]
-    assert sent_table["candidate_column_counts"] == [3, 4]
-    assert len(sent_table["cells"]) == 16
+    mock_determine.assert_not_called()
 
 
-@patch.object(column_count_module, "determine_correct_column_count", return_value=4)
-def test_corrector_adds_colspan_to_the_short_row(_mock_determine: MagicMock):
+@patch.object(column_count_module, "determine_correct_column_count")
+def test_corrector_adds_colspan_to_the_short_row(mock_determine: MagicMock):
     """Only the rightmost cell of the three-column row needs to be extended."""
     pdf_path = generate_resource_path("veraPDF_corpus/7.2-t43-fail-a.pdf")
     with pikepdf.open(pdf_path) as pdf:
@@ -121,6 +110,7 @@ def test_corrector_adds_colspan_to_the_short_row(_mock_determine: MagicMock):
             _detected_violation(table), pdf
         )
         assert _column_span(second_row_last_header) == 2
+    mock_determine.assert_not_called()
 
 
 @patch.object(corrector_module, "_correct_different_column_counts")
