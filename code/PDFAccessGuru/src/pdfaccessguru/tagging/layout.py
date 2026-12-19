@@ -59,6 +59,12 @@ class Line:
     label: fitz.Rect | None = None        # the list marker, when it is drawn as a span of its own
     lead_bold: bool = False               # the first words are bold, the rest not ("Fig. 1 The ...")
     symbol_marker: bool = False           # the line starts with one character of a symbol font (a bullet)
+    # 1.2.2: the first words, when they are set in another font than the words after them
+    # ("Age Group." in italic or bold, then the paragraph): their place, text and font
+    lead_rect: fitz.Rect | None = None
+    lead_text: str = ""
+    lead_font: str = ""
+    rest_rect: fitz.Rect | None = None
 
 
 @dataclass
@@ -110,11 +116,25 @@ def _lines_of(block: dict, main: tuple[int, int] = (1, 0)) -> list[Line]:
             and unicodedata.category(first) == "So"
         marker = _marker(first, symbol)
         direction = line.get("dir", (1, 0))
-        lines.append(Line(fitz.Rect(line["bbox"]), text, round(size, 1), bold_chars > chars * 0.6,
-                          horizontal=(round(direction[0]), round(direction[1])) == main,
-                          label=fitz.Rect(spans[0]["bbox"]) if len(spans) > 1 and marker and marker[1] == first else None,
-                          lead_bold=len(spans) > 1 and _is_bold(spans[0]) and bold_chars < chars * 0.6,
-                          symbol_marker=symbol))
+        made = Line(fitz.Rect(line["bbox"]), text, round(size, 1), bold_chars > chars * 0.6,
+                    horizontal=(round(direction[0]), round(direction[1])) == main,
+                    label=fitz.Rect(spans[0]["bbox"]) if len(spans) > 1 and marker and marker[1] == first else None,
+                    lead_bold=len(spans) > 1 and _is_bold(spans[0]) and bold_chars < chars * 0.6,
+                    symbol_marker=symbol)
+        lead = 1
+        while lead < len(spans) and spans[lead]["font"] == spans[0]["font"]:
+            lead += 1
+        if lead < len(spans) and not spans[0]["flags"] & 8 and "mono" not in spans[0]["font"].lower() \
+                and "courier" not in spans[0]["font"].lower():
+            made.lead_rect = fitz.Rect(spans[0]["bbox"])
+            for span in spans[1:lead]:
+                made.lead_rect |= fitz.Rect(span["bbox"])
+            made.rest_rect = fitz.Rect(spans[lead]["bbox"])
+            for span in spans[lead + 1:]:
+                made.rest_rect |= fitz.Rect(span["bbox"])
+            made.lead_text = " ".join(" ".join(span["text"].split()) for span in spans[:lead]).strip()
+            made.lead_font = f"{spans[0]['font']}|{round(spans[0]['size'], 1)}"
+        lines.append(made)
     return lines
 
 
@@ -166,6 +186,158 @@ def _join_markers(blocks: list[list[Line]]) -> None:
         blocks[other_b][target] = Line(line.rect | other.rect, f"{line.text.strip()} {other.text}", other.size,
                                        other.bold, label=fitz.Rect(line.rect), lead_bold=other.lead_bold)
         del blocks[b][position]
+
+
+_SECTION_NUMBER = re.compile(r"^\s*\d{1,2}(\.\d{1,2})+\.?\s*$")              # "6.1", "2.3.1."
+
+
+def _join_heading_numbers(blocks: list[list[Line]], body: float) -> None:
+    """
+    1.2.2: a section number set apart from its title ("6.1" in a line or block of its own, the
+    title to its right, often over two lines) joins the first line of the title: the same
+    type, bold or bigger than the text, on the same height and close by.
+    """
+    lines = [(b, line) for b, block in enumerate(blocks) for line in block]
+    for b, line in lines:
+        if not line.horizontal or not _SECTION_NUMBER.match(line.text) or not (line.bold or line.size >= body * 1.12):
+            continue
+        middle = (line.rect.y0 + line.rect.y1) / 2
+        right = [(other_b, other) for other_b, other in lines if other is not line and other.horizontal
+                 and other.rect.y0 - 1 <= middle <= other.rect.y1 + 1
+                 and -1 <= other.rect.x0 - line.rect.x1 <= max(30.0, line.rect.height * 3)
+                 and other.bold == line.bold and abs(other.size - line.size) < 0.3
+                 and other.text[:1].isalpha()]
+        if not right:
+            continue
+        other_b, other = min(right, key=lambda pair: pair[1].rect.x0)
+        position = next((i for i, kept in enumerate(blocks[b]) if kept is line), None)
+        target = next((i for i, kept in enumerate(blocks[other_b]) if kept is other), None)
+        if position is None or target is None:
+            continue
+        blocks[other_b][target] = Line(line.rect | other.rect, f"{line.text.strip()} {other.text}", other.size,
+                                       other.bold, lead_bold=other.lead_bold)
+        del blocks[b][position]
+
+
+# 1.2.2: words that start a paragraph in bold or italic without being a heading
+_RUN_IN_LABELS = re.compile(r"^\s*(note|notes|example|examples|e\.g|i\.e|proof|definition|theorem|lemma|corollary|"
+                            r"proposition|remark|claim|conjecture|hint|tip|warning|caution|important|attention|"
+                            r"source|sources|answer|question|hinweis|beispiel|beweis|satz|anmerkung|achtung|"
+                            r"quelle|frage|antwort|step|schritt)\b", re.IGNORECASE)
+
+
+def _run_in_lead(item: Item) -> Line | None:
+    """
+    1.2.2: the first line of a paragraph whose first words are a heading set into it ("Age Group.
+    In the 7 studies ...", "C1: Unawareness: All seven ..."): in another font than the words
+    after them, short (at most 12 words, 100 characters), starting with a capital letter or a
+    number, ending with "." or ":", and not a label such as "Note:" or "Theorem 1.".
+    """
+    if item.kind != "P" or not item.lines:
+        return None
+    line = item.lines[0]
+    lead = line.lead_text
+    if not lead or line.rest_rect is None or not line.horizontal or line.label is not None:
+        return None
+    rest = line.text[len(lead):].strip() if line.text.startswith(lead) else ""
+    letters = sum(char.isalpha() for char in lead)
+    if not lead.endswith((".", ":")) or len(lead) > 100 or len(lead.split()) > 12 or letters < 3 \
+            or not (lead[0].isupper() or lead[0].isdigit()) or _RUN_IN_LABELS.match(lead) \
+            or _is_caption(Item("P", item.page, line.rect, [line], text=lead), 0.0) \
+            or not rest or len(" ".join([rest] + [other.text for other in item.lines[1:]])) < 40:
+        return None
+    return line
+
+
+def _split_run_in_headings(result: list[list[Item]]) -> None:
+    """
+    1.2.2: paragraphs that start with a heading set into them get a heading of their own (the
+    first words) followed by the paragraph. Only a style the document uses at least twice
+    counts (the same font and size), so a single bold word at the start of a paragraph stays.
+    """
+    found: dict[str, list[tuple[list[Item], Item, Line]]] = {}
+    for items in result:
+        for item in items:
+            line = _run_in_lead(item)
+            if line is not None:
+                found.setdefault(line.lead_font, []).append((items, item, line))
+    for group in found.values():
+        if len(group) < 2:
+            continue
+        for items, item, line in group:
+            heading_line = Line(fitz.Rect(line.lead_rect), line.lead_text, line.size, line.bold)
+            rest_line = Line(fitz.Rect(line.rest_rect), line.text[len(line.lead_text):].strip(), line.size, line.bold,
+                             lead_bold=line.lead_bold)
+            item.lines[0] = rest_line
+            item.rect = fitz.Rect(rest_line.rect)
+            for other in item.lines[1:]:
+                item.rect |= other.rect
+            item.text = " ".join(other.text for other in item.lines)
+            heading = Item("H", item.page, fitz.Rect(heading_line.rect), [heading_line],
+                           text=line.lead_text.rstrip(".:").strip(), block=item.block)
+            items.insert(next(i for i, kept in enumerate(items) if kept is item), heading)
+
+
+_NAME_PARTICLES = {"van", "von", "de", "der", "den", "da", "di", "del", "della", "dos", "du", "le", "la", "bin",
+                   "al", "el", "ibn", "y", "zu", "ter", "ten"}
+# (title words that are never part of a name, so "Calculus For The Life Sciences" is no name)
+_NOT_IN_NAMES = {"the", "for", "of", "and", "in", "on", "to", "a", "an", "with", "from", "by", "at", "or", "is",
+                 "are", "how", "what", "why", "who", "when", "where", "our", "your", "its", "their", "this", "that",
+                 "into", "about", "der", "die", "das", "und", "für", "mit", "im", "zur", "zum", "des", "les", "et",
+                 "pour", "del", "los", "las", "para"}
+
+
+def _person_names(text: str) -> int:
+    """1.2.2: how many person names a line is made of ("Kim Marriott", "Thanh-Toan Do", "J. A. Smith∗,
+    Ann Lee and Bo Li"); 0 if it is anything else."""
+    text = re.sub(r"[\d∗*†‡§¶⁰¹²³⁴⁵⁶⁷⁸⁹]+", " ", text)
+    parts = [part.strip() for part in re.split(r",|;|\s+and\s+|\s+und\s+|\s*&\s*", text) if part.strip()]
+    if not parts:
+        return 0
+    for part in parts:
+        tokens = part.split()
+        if not 2 <= len(tokens) <= 5:
+            return 0
+        for token in tokens:
+            if token.lower() in _NAME_PARTICLES and token[0].islower():
+                continue
+            if token.lower() in _NOT_IN_NAMES:
+                return 0
+            if not (token[0].isupper() and re.fullmatch(r"[^\W\d_]+(?:[-'’.][^\W\d_]*)*\.?", token)):
+                return 0
+            if token.isupper() and len(token) > 2:              # "KEYWORDS", "CCS CONCEPTS"
+                return 0
+        if not tokens[-1][0].isupper():
+            return 0
+    return len(parts)
+
+
+def _authors_are_text(result: list[list[Item]]) -> None:
+    """
+    1.2.2: author names set large under the title are no headings. On the first page with
+    headings, the headings after the first one (the title) and before the first section
+    ("Abstract", "1 Introduction") that are person names become text, when there are at least
+    two names (a title and one subtitle in title case stay headings).
+    """
+    for items in result:
+        headings = [item for item in items if item.kind == "H"]
+        if not headings:
+            continue
+        groups: dict[tuple[float, bool], list[tuple[Item, int]]] = {}
+        for item in headings[1:]:
+            if _SECTION_NAMES.match(item.text) or _NUMBERED_HEADING.match(item.text) or _ROMAN_HEADING.match(item.text):
+                break
+            if _size(item) > _size(headings[0]) + 0.5:
+                continue                                    # (bigger than the first heading: the real title)
+            per_line = [_person_names(line.text) for line in item.lines]   # (names in separate lines join)
+            names = sum(per_line) if per_line and all(per_line) else 0
+            if names:
+                groups.setdefault((round(_size(item)), item.lines[0].bold), []).append((item, names))
+        for group in groups.values():                       # names are set alike ("Significance Statement" is not)
+            if sum(names for _, names in group) >= 2:
+                for item, _ in group:
+                    item.kind = "P"
+        return
 
 
 def _follows(first: Line, line: Line) -> bool:
@@ -258,6 +430,7 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
                                                                     (line.rect.y0 + line.rect.y1) / 2)) for area in table_areas)]
                        for number, block in enumerate(data["blocks"]) if block["type"] != 1}
         _join_markers(list(text_blocks.values()))
+        _join_heading_numbers(list(text_blocks.values()), body)
         for number, block in enumerate(data["blocks"]):
             if block["type"] == 1:
                 rect = fitz.Rect(block["bbox"])
@@ -341,6 +514,7 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
         for item in merged:
             previous = joined[-1] if joined else None
             if (previous is not None and previous.kind == item.kind == "H"
+                    and not re.match(r"\s*\d{1,2}(\.\d{1,2})+\.?\s", item.text)       # 1.2.2 ("7.1.1 Title")
                     and abs(max(l.size for l in previous.lines) - max(l.size for l in item.lines)) < 0.5
                     and 0 <= item.rect.y0 - previous.rect.y1 < previous.lines[-1].rect.height * 1.2
                     and len(previous.lines) + len(item.lines) <= 3
@@ -354,6 +528,8 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
             _reading_order(joined + [item for item in tables if item.kind == "Table"], page.rect,
                            [item for item in tables if item.kind == "Cell"]), page.rect))
 
+    _authors_are_text(result)
+    _split_run_in_headings(result)
     _set_heading_levels([item for items in result for item in items if item.kind == "H"], heading_sizes)
     return result
 
