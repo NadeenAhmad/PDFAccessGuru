@@ -97,6 +97,9 @@ def run_verapdf(
         if limit:
             second = parse_report(_run_verapdf(pdf_path, flavour, cancel_event, per_rule=limit))
             verapdf_violations = merge_findings(verapdf_violations, second)
+    if flavour == "ua2":                       # 1.2.4: PDF/UA-2 rules under the numbers of the fixes
+        from pdfaccessguru.pipeline.PDFAccessGuruDetect.verapdf.pdfua2_rules import translate
+        verapdf_violations = translate(verapdf_violations)
     return verapdf_violations
 
 

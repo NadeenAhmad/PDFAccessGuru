@@ -338,17 +338,27 @@ def mark_page(pdf: pikepdf.Pdf, page: pikepdf.Page, fitz_page: fitz.Page, items:
                 text_matrix = fitz.Matrix(line_matrix)
                 if name == '"':
                     state.word_spacing, state.char_spacing = float(operands[0]), float(operands[1])
-            origin = fitz.Point(0, state.rise) * text_matrix * state.ctm * to_page
             widths = state.font or _Widths(None)
             shown = 0.0
+            first_glyph = None                                # 1.2.4: where the first letter is drawn
             for operand in (operands[0] if name == "TJ" else operands[-1:]):
                 if isinstance(operand, (pikepdf.String, bytes)):
-                    shown += advance(bytes(operand), widths)
+                    data = bytes(operand)
+                    if first_glyph is None and data:
+                        codes = widths.codes(data)
+                        first = widths.width(codes[0]) / 1000.0 * state.size * state.scale if codes else 0.0
+                        first_glyph = shown + first / 2
+                    shown += advance(data, widths)
                 else:
                     try:                                      # a TJ number moves the next glyph back
                         shown -= float(operand) / 1000.0 * state.size * state.scale
                     except (TypeError, ValueError):
                         pass
+            # the text belongs to the item its first letter is in, not where the operator starts: a TJ can
+            # first move on past the words before it ("3.1.1 Participants." | -382 "Participants were ...")
+            origin = fitz.Point(0, state.rise) * text_matrix * state.ctm * to_page
+            if first_glyph:
+                origin = fitz.Point(first_glyph, state.rise) * text_matrix * state.ctm * to_page
             if not inside_artifact():
                 target = text_target(origin)
                 end = fitz.Point(shown, state.rise) * text_matrix * state.ctm * to_page
