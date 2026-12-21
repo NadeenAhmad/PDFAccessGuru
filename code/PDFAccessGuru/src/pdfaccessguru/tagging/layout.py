@@ -21,6 +21,7 @@ from pdfaccessguru.tagging.tables import find_open_tables, rule_lines, rules
 _NUMBERED_HEADING = re.compile(r"^\s*(\d{1,2}(?:\.\d{1,2})*)\.?\s+\S")      # "2 Methods", "2.3.1 Data"
 _ROMAN_HEADING = re.compile(r"^\s*([IVX]{1,4})\.\s+\S")                      # "IV. RESULTS"
 _LETTER_HEADING = re.compile(r"^\s*([A-Z])\.\s+\S")                          # "A. Setup" (or "A. Appendix")
+_APPENDIX_HEADING = re.compile(r"^\s*([A-Z])\.(\d{1,2}(?:\.\d{1,2})*)\.?\s+\S")   # 1.2.3: "A.1 Setup", "B.2.1 Data"
 _PAGE_NUMBER = re.compile(r"^\s*(?:page|seite)?\s*(\d+|[ivxlcdm]+)(\s*(/|of|von)\s*\d+)?\s*$", re.IGNORECASE)
 _TABLE_CAPTION = re.compile(r"^\s*(table|tab\.|tabelle)\s*(\d|[IVXLC]+\b|[A-Z]\.?\d)", re.IGNORECASE)
 # "Figure 3:", "Fig. 3.", "FIG. 1.", "Abb. 2", "Listing 1", "Algorithm 2" (tables: _TABLE_CAPTION)
@@ -65,6 +66,10 @@ class Line:
     lead_text: str = ""
     lead_font: str = ""
     rest_rect: fitz.Rect | None = None
+    # 1.2.3: the font of the first words ("Name|size"), and whether the first words are only a bold or
+    # italic form of the font after them (emphasis in the text font, not a heading typeface)
+    font: str = ""
+    lead_emphasis: bool = False
 
 
 @dataclass
@@ -134,8 +139,35 @@ def _lines_of(block: dict, main: tuple[int, int] = (1, 0)) -> list[Line]:
                 made.rest_rect |= fitz.Rect(span["bbox"])
             made.lead_text = " ".join(" ".join(span["text"].split()) for span in spans[:lead]).strip()
             made.lead_font = f"{spans[0]['font']}|{round(spans[0]['size'], 1)}"
+            made.lead_emphasis = _same_family(spans[0]["font"], spans[lead]["font"])
+        made.font = f"{spans[0]['font']}|{round(spans[0]['size'], 1)}"
         lines.append(made)
     return lines
+
+
+_STYLE_WORDS = ("bold", "italic", "oblique", "semibold", "demibold", "medium", "light", "regular", "roman", "book",
+                "black", "heavy", "mt", "ps", "it", "bi", "bd")
+
+
+def _family(font: str) -> str:
+    """1.2.3: a font's typeface without its style ("ABCDEF+Times-BoldItalic" -> "times")."""
+    name = font.split("|")[0].split("+", 1)[-1]
+    return re.split(r"[-,]", name)[0].lower()
+
+
+def _same_family(first: str, second: str) -> bool:
+    """1.2.3: whether two fonts are the same typeface in other styles ("LinLibertineTB" and "LinLibertineT",
+    "Arial-BoldMT" and "ArialMT"), not two typefaces ("LinBiolinumTI" and "LinLibertineT")."""
+    a, b = sorted((_family(first), _family(second)), key=len)
+    if not a or not b.startswith(a):
+        return False
+    rest = b[len(a):]
+    while rest:
+        word = next((word for word in _STYLE_WORDS if rest.startswith(word)), None)
+        if word is None:
+            return len(rest) <= 2
+        rest = rest[len(word):]
+    return True
 
 
 def _is_bold(span: dict) -> bool:
@@ -199,14 +231,18 @@ def _join_heading_numbers(blocks: list[list[Line]], body: float) -> None:
     """
     lines = [(b, line) for b, block in enumerate(blocks) for line in block]
     for b, line in lines:
-        if not line.horizontal or not _SECTION_NUMBER.match(line.text) or not (line.bold or line.size >= body * 1.12):
+        if not line.horizontal or not _SECTION_NUMBER.match(line.text):
             continue
+        run_in = False
+        if not (line.bold or line.size >= body * 1.12):
+            run_in = True                                   # 1.2.3: "4.1.1" then "Quantitative Results. The ..."
         middle = (line.rect.y0 + line.rect.y1) / 2
         right = [(other_b, other) for other_b, other in lines if other is not line and other.horizontal
                  and other.rect.y0 - 1 <= middle <= other.rect.y1 + 1
                  and -1 <= other.rect.x0 - line.rect.x1 <= max(30.0, line.rect.height * 3)
                  and other.bold == line.bold and abs(other.size - line.size) < 0.3
-                 and other.text[:1].isalpha()]
+                 and other.text[:1].isalpha()
+                 and (not run_in or (other.lead_text and other.lead_font.split("|")[0] == line.font.split("|")[0]))]
         if not right:
             continue
         other_b, other = min(right, key=lambda pair: pair[1].rect.x0)
@@ -214,8 +250,12 @@ def _join_heading_numbers(blocks: list[list[Line]], body: float) -> None:
         target = next((i for i, kept in enumerate(blocks[other_b]) if kept is other), None)
         if position is None or target is None:
             continue
-        blocks[other_b][target] = Line(line.rect | other.rect, f"{line.text.strip()} {other.text}", other.size,
-                                       other.bold, lead_bold=other.lead_bold)
+        joined = Line(line.rect | other.rect, f"{line.text.strip()} {other.text}", other.size,
+                      other.bold, lead_bold=other.lead_bold, font=line.font)
+        if run_in:                                          # (the number belongs to the first words)
+            joined.lead_rect, joined.lead_text = line.rect | other.lead_rect, f"{line.text.strip()} {other.lead_text}"
+            joined.lead_font, joined.rest_rect, joined.lead_emphasis = other.lead_font, other.rest_rect, other.lead_emphasis
+        blocks[other_b][target] = joined
         del blocks[b][position]
 
 
@@ -249,6 +289,18 @@ def _run_in_lead(item: Item) -> Line | None:
     return line
 
 
+def _main_font(result: list[list[Item]]) -> str:
+    """1.2.3: the font of most paragraph text ("Name|size"), from the lines set in one font."""
+    counts: dict[str, int] = {}
+    for items in result:
+        for item in items:
+            if item.kind == "P":
+                for line in item.lines:
+                    if not line.lead_text:
+                        counts[line.font] = counts.get(line.font, 0) + len(line.text)
+    return max(counts, key=counts.get) if counts else ""
+
+
 def _split_run_in_headings(result: list[list[Item]]) -> None:
     """
     1.2.2: paragraphs that start with a heading set into them get a heading of their own (the
@@ -261,9 +313,15 @@ def _split_run_in_headings(result: list[list[Item]]) -> None:
             line = _run_in_lead(item)
             if line is not None:
                 found.setdefault(line.lead_font, []).append((items, item, line))
-    for group in found.values():
-        if len(group) < 2:
-            continue
+    groups = [group for group in found.values() if len(group) >= 2]
+    # 1.2.3: the first words in the paragraph font itself ("Visually Impaired." before an italic book title in
+    # a reference) are no heading; and when the document sets such headings in a typeface of their own,
+    # bold or italic words of the text font ("Phase 1.") are emphasis, not headings
+    text_font = _main_font(result)
+    groups = [group for group in groups if group[0][2].lead_font != text_font]
+    if any(not group[0][2].lead_emphasis for group in groups):
+        groups = [group for group in groups if not group[0][2].lead_emphasis]
+    for group in groups:
         for items, item, line in group:
             heading_line = Line(fitz.Rect(line.lead_rect), line.lead_text, line.size, line.bold)
             rest_line = Line(fitz.Rect(line.rest_rect), line.text[len(line.lead_text):].strip(), line.size, line.bold,
@@ -291,6 +349,7 @@ def _person_names(text: str) -> int:
     """1.2.2: how many person names a line is made of ("Kim Marriott", "Thanh-Toan Do", "J. A. Smith∗,
     Ann Lee and Bo Li"); 0 if it is anything else."""
     text = re.sub(r"[\d∗*†‡§¶⁰¹²³⁴⁵⁶⁷⁸⁹]+", " ", text)
+    text = "".join(" " if unicodedata.category(char)[0] == "S" else char for char in text)   # 1.2.3: "♭♮"
     parts = [part.strip() for part in re.split(r",|;|\s+and\s+|\s+und\s+|\s*&\s*", text) if part.strip()]
     if not parts:
         return 0
@@ -333,10 +392,24 @@ def _authors_are_text(result: list[list[Item]]) -> None:
             names = sum(per_line) if per_line and all(per_line) else 0
             if names:
                 groups.setdefault((round(_size(item)), item.lines[0].bold), []).append((item, names))
+        anchors: list[Item] = []
         for group in groups.values():                       # names are set alike ("Significance Statement" is not)
             if sum(names for _, names in group) >= 2:
                 for item, _ in group:
                     item.kind = "P"
+                    anchors.append(item)
+        # 1.2.3: the lines right under a name (affiliation, place) belong to the author block too, as do
+        # the lines right under those; a heading further down ("Significance Statement") stays
+        for item in headings[1:]:
+            if item.kind != "H":
+                continue
+            if _SECTION_NAMES.match(item.text) or _NUMBERED_HEADING.match(item.text) or _ROMAN_HEADING.match(item.text):
+                break
+            if any(anchor.page == item.page and -2 <= item.rect.y0 - anchor.rect.y1 <= 3 * _size(anchor)
+                   and min(item.rect.x1, anchor.rect.x1) > max(item.rect.x0, anchor.rect.x0) for anchor in anchors) \
+                    and _size(item) <= _size(headings[0]) + 0.5:
+                item.kind = "P"
+                anchors.append(item)
         return
 
 
@@ -379,15 +452,38 @@ def _normalized(text: str) -> str:
     return re.sub(r"\d+", "#", text.lower()).strip()
 
 
+_REFERENCES_HEADING = re.compile(r"^\s*((\d{1,2}|[IVX]{1,4}|[A-Z])\.?\s+)?(references|bibliography|literature|"
+                                 r"literatur|literaturverzeichnis|works cited|références|bibliografía)\s*$",
+                                 re.IGNORECASE)
+
+
+def _body_size(sizes: Counter) -> float:
+    """
+    1.2.3: the size of the running text of a document with references, from the text before them
+    (a paper with long small-type references and appendices keeps its 9 pt text as the body size).
+    Line sizes of one text vary a little (9.0, 9.1, 8.9), so sizes within 0.25 pt count together.
+    """
+    if not sizes:
+        return 10.0
+    return max(sizes, key=lambda size: (sum(count for other, count in sizes.items() if abs(other - size) <= 0.25),
+                                        sizes[size]))
+
+
 def analyse(document: fitz.Document) -> list[list[Item]]:
     """Items of every page, in reading order."""
     pages = [document[index].get_text("dict") for index in range(document.page_count)]
     sizes: Counter = Counter()
+    before: Counter = Counter()                     # 1.2.3: the text before "References"
+    references = False
     for data in pages:
         for block in data["blocks"]:
             for line in _lines_of(block):
                 sizes[line.size] += len(line.text)
-    body = sizes.most_common(1)[0][0] if sizes else 10.0
+                if _REFERENCES_HEADING.match(line.text):
+                    references = True                       # (references and appendices are set small)
+                if not references:
+                    before[line.size] += len(line.text)
+    body = _body_size(before) if references and before else (sizes.most_common(1)[0][0] if sizes else 10.0)
 
     # Headers and footers: short lines near the top or bottom that repeat on many pages, and page numbers.
     margins: Counter = Counter()
@@ -545,10 +641,18 @@ def _set_heading_levels(headings: list[Item], heading_sizes) -> None:
     """
     roman = sum(1 for item in headings if _ROMAN_HEADING.match(item.text)) >= 2
     numbering: dict[int, int] = {}                      # heading -> depth of its numbering
+    # 1.2.3: appendix numbering: "A.1" is one level below "A Extended Work" (a bare letter counts
+    # only when the same letter numbers headings below it, so "A Study of ..." stays as it is)
+    appendix_letters = {match.group(1) for item in headings if (match := _APPENDIX_HEADING.match(item.text))}
     for item_id, item in enumerate(headings):
         numbered = _NUMBERED_HEADING.match(item.text)
+        appendix = _APPENDIX_HEADING.match(item.text)
         if numbered:
             numbering[item_id] = numbered.group(1).count(".") + 1
+        elif appendix:
+            numbering[item_id] = appendix.group(2).count(".") + 2
+        elif re.match(r"^\s*([A-Z])\s+[A-Z]", item.text) and item.text.strip()[0] in appendix_letters:
+            numbering[item_id] = 1
         elif roman and _ROMAN_HEADING.match(item.text):
             numbering[item_id] = 1
         elif _LETTER_HEADING.match(item.text):
