@@ -367,8 +367,9 @@ def mark_page(pdf: pikepdf.Pdf, page: pikepdf.Page, fitz_page: fitz.Page, items:
                     rect = fitz.Rect(min(p.x for p in corners), min(p.y for p in corners),
                                      max(p.x for p in corners), max(p.y for p in corners))
                     has_text = _form_has_text(xobject)
-                    inside = [i for i, item in enumerate(items) if item.kind not in ("Artifact",)
-                              and abs(item.rect & rect) > 0.5 * max(abs(item.rect), 1)]
+                    inside = [i for i, item in enumerate(items) if item.kind not in ("Artifact", "Table")
+                              and abs(item.rect & rect) > 0.5 * max(abs(item.rect), 1)]   # 1.2.3: a Table holds
+                    #                                    no content itself (its cells do), so a mark for it got no tag
                     region = figures.owner_of_area(items, rect & fitz_page.rect)
                     if region is not None:
                         open_for(region)                          # a chart or diagram drawn in a form

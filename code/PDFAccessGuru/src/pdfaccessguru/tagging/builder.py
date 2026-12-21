@@ -71,6 +71,14 @@ def _strip_forms(pdf: pikepdf.Pdf, resources, seen: set) -> None:
 def strip_tags(pdf: pikepdf.Pdf) -> None:
     """Remove a tag tree and the MCID marks in the page content and its form XObjects
     (decoration and other marks stay)."""
+    _strip_marks(pdf)
+    del pdf.Root["/StructTreeRoot"]
+
+
+def _strip_marks(pdf: pikepdf.Pdf) -> None:
+    """The MCID marks in the page content and its form XObjects, and the keys that point into a tag tree.
+    1.2.3: also run on PDFs without tags: a picture made by another program can bring MCID marks of
+    its own tags along (lost when it was placed), which hide the new tags of the page (rule 7.1-3)."""
     seen: set = set()
     for page in pdf.pages:
         cleaned = _without_mcids(page)
@@ -82,7 +90,6 @@ def strip_tags(pdf: pikepdf.Pdf) -> None:
         for annotation in page.obj.get("/Annots") or []:
             if isinstance(annotation, Dictionary) and "/StructParent" in annotation:
                 del annotation["/StructParent"]
-    del pdf.Root["/StructTreeRoot"]
 
 
 def _tag_links(pdf: pikepdf.Pdf, page: pikepdf.Page, fitz_page: fitz.Page, items, elements: dict[int, Dictionary],
@@ -135,6 +142,8 @@ def tag_document(pdf: pikepdf.Pdf) -> TagResult:
             return result
         strip_tags(pdf)
         result.replaced_share = share
+    else:
+        _strip_marks(pdf)                               # 1.2.3: marks left over from placed pictures
     buffer = io.BytesIO()
     pdf.save(buffer)
     with fitz.open(stream=buffer.getvalue(), filetype="pdf") as layout_document:
@@ -163,6 +172,13 @@ def tag_document(pdf: pikepdf.Pdf) -> TagResult:
                     children.append(table_element)
                     row_element, row_number, table_number = None, None, item.table
                     result.elements["Table"] += 1
+                    if mcids:                                  # 1.2.3: content marked for the table as a whole
+                        figure = _element(pdf, "Figure", document, page.obj, mcids)   # (no cell holds it):
+                        add_figure_attributes(figure, item, layout_document[index])  # a drawing next to it,
+                        children.insert(len(children) - 1, figure)                    # never left without a tag
+                        for mcid in mcids:
+                            owners[mcid] = figure
+                        result.elements["Figure"] += 1
                     continue
                 if item.kind == "Cell" and table_element is not None:
                     if row_number != item.row:                 # every row of the grid, also empty ones
