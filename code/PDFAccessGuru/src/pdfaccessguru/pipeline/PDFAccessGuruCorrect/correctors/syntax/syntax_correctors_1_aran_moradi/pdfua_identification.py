@@ -31,8 +31,9 @@ def metadata_stream(pdf: pikepdf.Pdf, affected_element: object) -> pikepdf.Strea
     raise CouldNotCorrectDetectedViolationException("the document has no XMP metadata stream")
 
 
-def write_pdfua_identification(stream: pikepdf.Stream) -> None:
-    """Replace all PDF/UA identification properties with a single pdfuaid:part = 1."""
+def write_pdfua_identification(stream: pikepdf.Stream, pdf: pikepdf.Pdf | None = None) -> None:
+    """Replace all PDF/UA identification properties with a single pdfuaid:part = 1 (1.2.4: for a PDF 2.0 file,
+    which is checked against PDF/UA-2, pdfuaid:part = 2 and pdfuaid:rev = 2024)."""
     try:
         root = etree.fromstring(stream.read_bytes())
     except etree.XMLSyntaxError as error:
@@ -52,7 +53,10 @@ def write_pdfua_identification(stream: pikepdf.Stream) -> None:
 
     description = etree.SubElement(rdf, f"{{{RDF_NAMESPACE}}}Description", nsmap={"pdfuaid": PDFUA_NAMESPACE})
     description.set(f"{{{RDF_NAMESPACE}}}about", "")
-    etree.SubElement(description, f"{{{PDFUA_NAMESPACE}}}part").text = "1"
+    second = pdf is not None and str(pdf.pdf_version).startswith("2")
+    etree.SubElement(description, f"{{{PDFUA_NAMESPACE}}}part").text = "2" if second else "1"
+    if second:
+        etree.SubElement(description, f"{{{PDFUA_NAMESPACE}}}rev").text = "2024"
 
     # Serialising the tree (not just the root) keeps the <?xpacket ...?> wrapper.
     stream.write(etree.tostring(root.getroottree(), encoding="UTF-8"))

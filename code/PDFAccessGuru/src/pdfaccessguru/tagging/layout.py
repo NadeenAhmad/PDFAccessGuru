@@ -221,20 +221,25 @@ def _join_markers(blocks: list[list[Line]]) -> None:
 
 
 _SECTION_NUMBER = re.compile(r"^\s*\d{1,2}(\.\d{1,2})+\.?\s*$")              # "6.1", "2.3.1."
+_LONE_NUMBER = re.compile(r"^\s*(\d{1,2}|[A-Z](\.\d{1,2})*)\.?\s*$")             # 1.2.4: "2", "A", "A.1"
 
 
 def _join_heading_numbers(blocks: list[list[Line]], body: float) -> None:
     """
     1.2.2: a section number set apart from its title ("6.1" in a line or block of its own, the
     title to its right, often over two lines) joins the first line of the title: the same
-    type, bold or bigger than the text, on the same height and close by.
+    type, bold or bigger than the text, on the same height and close by. 1.2.4: also "2", "A"
+    and "A.1" in bold or big type.
     """
     lines = [(b, line) for b, block in enumerate(blocks) for line in block]
     for b, line in lines:
-        if not line.horizontal or not _SECTION_NUMBER.match(line.text):
+        if not line.horizontal:
             continue
+        strong = line.bold or line.size >= body * 1.12
+        if not (_SECTION_NUMBER.match(line.text) or (strong and _LONE_NUMBER.match(line.text))):
+            continue                                        # (1.2.4: "2" or "A.1" only in bold or big type)
         run_in = False
-        if not (line.bold or line.size >= body * 1.12):
+        if not strong:
             run_in = True                                   # 1.2.3: "4.1.1" then "Quantitative Results. The ..."
         middle = (line.rect.y0 + line.rect.y1) / 2
         right = [(other_b, other) for other_b, other in lines if other is not line and other.horizontal
@@ -252,7 +257,9 @@ def _join_heading_numbers(blocks: list[list[Line]], body: float) -> None:
             continue
         joined = Line(line.rect | other.rect, f"{line.text.strip()} {other.text}", other.size,
                       other.bold, lead_bold=other.lead_bold, font=line.font)
-        if run_in:                                          # (the number belongs to the first words)
+        if run_in or (other.lead_text and other.lead_rect is not None and other.rest_rect is not None
+                      and other.lead_font.split("|")[0] == line.font.split("|")[0]):
+            # (the number belongs to the first words; 1.2.4: also when the number counts as big type)
             joined.lead_rect, joined.lead_text = line.rect | other.lead_rect, f"{line.text.strip()} {other.lead_text}"
             joined.lead_font, joined.rest_rect, joined.lead_emphasis = other.lead_font, other.rest_rect, other.lead_emphasis
         blocks[other_b][target] = joined
@@ -301,6 +308,16 @@ def _main_font(result: list[list[Item]]) -> str:
     return max(counts, key=counts.get) if counts else ""
 
 
+def _style(font: str) -> str:
+    """1.2.4: a font ("Name|size") with its size to the nearest half point: lines of one style differ a little
+    in size when a line is stretched to the column width (8.88 and 9.06 pt)."""
+    name, _, size = font.partition("|")
+    try:
+        return f"{name}|{round(float(size) * 2) / 2}"
+    except ValueError:
+        return font
+
+
 def _split_run_in_headings(result: list[list[Item]]) -> None:
     """
     1.2.2: paragraphs that start with a heading set into them get a heading of their own (the
@@ -312,13 +329,13 @@ def _split_run_in_headings(result: list[list[Item]]) -> None:
         for item in items:
             line = _run_in_lead(item)
             if line is not None:
-                found.setdefault(line.lead_font, []).append((items, item, line))
+                found.setdefault(_style(line.lead_font), []).append((items, item, line))
     groups = [group for group in found.values() if len(group) >= 2]
     # 1.2.3: the first words in the paragraph font itself ("Visually Impaired." before an italic book title in
     # a reference) are no heading; and when the document sets such headings in a typeface of their own,
     # bold or italic words of the text font ("Phase 1.") are emphasis, not headings
-    text_font = _main_font(result)
-    groups = [group for group in groups if group[0][2].lead_font != text_font]
+    text_font = _style(_main_font(result))
+    groups = [group for group in groups if _style(group[0][2].lead_font) != text_font]
     if any(not group[0][2].lead_emphasis for group in groups):
         groups = [group for group in groups if not group[0][2].lead_emphasis]
     for group in groups:
@@ -555,7 +572,8 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
                         _break_before(lines, position) or (current is not None and current.kind == "LI"
                                                            and _follows(current.lines[0], line)))))
                 if current is None or (starts_item and current.kind in ("P", "LI")) or _size_break(current.lines[-1], line, body) or \
-                        (current.kind == "LI" and line.rect.x0 < current.lines[0].rect.x0 - 3):
+                        (current.kind == "LI" and line.rect.x0 < current.lines[0].rect.x0 - 3) or \
+                        _new_numbered_heading(current, line, body):
                     current = Item("LI" if starts_item else "P", index, fitz.Rect(line.rect), [line],
                                    label=line.label if starts_item else None, block=number)
                     items.append(current)
@@ -611,6 +629,7 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
             previous = joined[-1] if joined else None
             if (previous is not None and previous.kind == item.kind == "H"
                     and not re.match(r"\s*\d{1,2}(\.\d{1,2})+\.?\s", item.text)       # 1.2.2 ("7.1.1 Title")
+                    and not _APPENDIX_HEADING.match(item.text)                          # 1.2.4 ("A.1 Title")
                     and abs(max(l.size for l in previous.lines) - max(l.size for l in item.lines)) < 0.5
                     and 0 <= item.rect.y0 - previous.rect.y1 < previous.lines[-1].rect.height * 1.2
                     and len(previous.lines) + len(item.lines) <= 3
@@ -626,8 +645,114 @@ def analyse(document: fitz.Document) -> list[list[Item]]:
 
     _authors_are_text(result)
     _split_run_in_headings(result)
+    bookmarks = _bookmarked(document, result)
     _set_heading_levels([item for items in result for item in items if item.kind == "H"], heading_sizes)
+    if bookmarks is not None and _not_bookmarked_are_text(result, bookmarks):
+        _set_heading_levels([item for items in result for item in items if item.kind == "H"], heading_sizes)
     return result
+
+
+def _new_numbered_heading(current: Item, line: Line, body: float) -> bool:
+    """1.2.4: a numbered heading right under another heading in the same block ("2 Related Work" over
+    "2.1 Volunteer and AI-Generated AD", "A Prompts" over "A.1 Describing 3-D Models") starts an item of its own."""
+    def heading_like(other: Line) -> bool:
+        return other.bold or other.size >= body * 1.12
+    number = _NUMBERED_HEADING.match(line.text) or _APPENDIX_HEADING.match(line.text)
+    title = line.text[number.end() - 1:] if number else ""          # (a title starts with a capital letter,
+    return all(heading_like(other) for other in current.lines) and heading_like(line) and line.horizontal \
+        and number is not None and title[:1].isupper() \
+        and not line.text.rstrip().endswith((",", ";", "-")) \
+        and not current.lines[-1].text.rstrip().endswith(("-", ",", "and", "of", "the"))
+    # and a bold note "12 hónapnál hosszabb időre ...," is a paragraph)
+
+
+# front matter words that are headings although no bookmark names them
+_FRONT_NAMES = re.compile(r"^\s*(keywords|key words|index terms|ccs concepts|acm reference format|schlüsselwörter|"
+                          r"schlagwörter)\s*:?\s*$", re.IGNORECASE)
+
+
+def _compact(text: str) -> str:
+    return re.sub(r"[^0-9a-z]", "", unicodedata.normalize("NFKD", text).lower())
+
+
+def _bookmarked(document: fitz.Document, result: list[list[Item]]) -> set[int] | None:
+    """
+    1.2.4: the document's bookmarks (its outline, the table of contents a viewer shows) name its headings
+    exactly. When they can be trusted (at least 3, and 60% of them are a heading or a text of their own on
+    their page), a text that is exactly a bookmark becomes a heading, and, when the first bookmarked heading
+    is on the first two pages, the headings on its page before it other than the title (author names,
+    affiliations, places) become text, except names like "Abstract" or "Keywords". Returns the bookmarked
+    items (their ids), or None.
+    """
+    try:
+        toc = document.get_toc(simple=True)
+    except Exception:
+        return None
+    if len(toc) < 3:
+        return None
+    found: set[int] = set()
+    first: tuple[int, int] | None = None              # (page, position) of the first bookmarked item
+    for _level, title, page_number in toc:
+        wanted = _compact(title)
+        if not wanted or not 1 <= page_number <= len(result):
+            continue
+        items = result[page_number - 1]
+        match = next((position for position, item in enumerate(items) if item.kind == "H"
+                      and id(item) not in found and _compact(item.text) == wanted), None)
+        if match is None:
+            match = next((position for position, item in enumerate(items) if item.kind in ("P", "LI")
+                          and id(item) not in found and _compact(item.text) == wanted and len(item.lines) <= 3), None)
+        if match is None:
+            continue
+        found.add(id(items[match]))
+        if first is None or (page_number - 1, match) < first:
+            first = (page_number - 1, match)
+    if len(found) < 0.6 * len(toc) or first is None:
+        return None
+    for items in result:
+        for item in items:
+            if id(item) in found and item.kind != "H":
+                item.kind = "H"
+    headings = [(index, position, item) for index, items in enumerate(result)
+                for position, item in enumerate(items) if item.kind == "H"]
+    title = headings[0][2] if headings else None
+    for index, position, item in headings:
+        if (index, position) >= first or first[0] > 1:
+            break
+        if index != first[0]:
+            continue
+        if item is title or _size(item) >= _size(title) - 0.5 or _SECTION_NAMES.match(item.text) \
+                or _FRONT_NAMES.match(item.text):
+            continue
+        item.kind = "P"
+    return found
+
+
+def _not_bookmarked_are_text(result: list[list[Item]], bookmarks: set[int]) -> bool:
+    """
+    1.2.4: after the first bookmarked heading, a heading that no bookmark names, at a level the bookmarks
+    cover (above their deepest one), and set in another font than every bookmarked heading (a label in a
+    chart, "A B") becomes text. Headings named like "Acknowledgments" and numbered headings deeper than
+    the bookmarks stay. Returns whether one changed.
+    """
+    marked = [item for items in result for item in items if id(item) in bookmarks and item.kind == "H"]
+    if not marked:
+        return False
+    deepest = max(item.level for item in marked)
+    fonts = {item.lines[0].font for item in marked if item.lines}
+    started, changed = False, False
+    for items in result:
+        for item in items:
+            if id(item) in bookmarks:
+                started = True
+                continue
+            if not started or item.kind != "H" or item.level >= deepest or not item.lines:
+                continue
+            if _SECTION_NAMES.match(item.text) or _FRONT_NAMES.match(item.text) or item.lines[0].font in fonts:
+                continue
+            item.kind = "P"
+            changed = True
+    return changed
 
 
 def _set_heading_levels(headings: list[Item], heading_sizes) -> None:

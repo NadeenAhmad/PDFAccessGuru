@@ -89,16 +89,22 @@ class Layout:
         self._plumber = None                 # one open document per snapshot (opening is slow)
         self._mupdf = None                   # 1.1.9: only opened for pages with letters pdfplumber cannot read
 
+    def snapshot(self) -> bytes:
+        """The file as it is now, saved once (1.2.4: also when all pages come from the cache, which another
+        Layout of the same document filled: the meaning check then read an empty file, "page 0 not in document")."""
+        if self._snapshot is None:
+            buffer = io.BytesIO()
+            self.pdf.save(buffer)
+            self._snapshot = buffer.getvalue()
+        return self._snapshot
+
     def _page(self, index: int) -> _Page | None:
         page_obj = self.pdf.pages[index].obj
         signature = _signature(page_obj)
         cached = self._pages.get(index)
         if cached is not None and cached.signature == signature:
             return cached
-        if self._snapshot is None:
-            buffer = io.BytesIO()
-            self.pdf.save(buffer)
-            self._snapshot = buffer.getvalue()
+        self.snapshot()
         boxes: dict[int, Box] = {}
         texts: dict[int, list[str]] = {}
         spaced: dict[int, list[str]] = {}

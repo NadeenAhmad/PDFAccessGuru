@@ -109,7 +109,7 @@ class Texts:
 
     @property
     def _data(self) -> bytes | None:
-        return self.layout._snapshot
+        return self.layout.snapshot() if len(self.pdf.pages) else None
 
     def _page(self, index: int):
         return self.layout._page(index)

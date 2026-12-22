@@ -18,4 +18,4 @@ def correct_invalid_part_namespace_prefix(detected_violation: DetectedViolation,
     pdfuaid:part = 1 with the correct prefix (see pdfua_identification.py).
     Other schemas, including the PDF/A identification, are not changed.
     """
-    write_pdfua_identification(metadata_stream(pdf, detected_violation.affected_element))
+    write_pdfua_identification(metadata_stream(pdf, detected_violation.affected_element), pdf)
