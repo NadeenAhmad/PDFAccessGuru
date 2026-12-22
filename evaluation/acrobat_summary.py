@@ -17,6 +17,7 @@ import json
 import statistics
 import sys
 
+from full_counts import full
 from paths import ODL_TABLES, RESULTS, RUN_TABLES, WORK
 
 CHECKS = WORK / "runs-acrobat"
@@ -31,6 +32,13 @@ def table(path) -> dict:
 
 
 def main() -> int:
+    if not CHECKS.exists() and (OUT / "files.csv").exists():      # no raw outputs here: rebuild the summary only
+        with (OUT / "files.csv").open(encoding="utf-8") as handle:
+            rows = [dict(row, ok=row["ok"] == "True", passes=row["passes"] == "True",
+                         problems=int(row["problems"]) if row["problems"] else None,
+                         tagged_share=float(row["tagged_share"]) if row["tagged_share"] else None)
+                    for row in csv.DictReader(handle)]
+        return write_summary(rows)
     rows = []
     for set_name in ("kumar", "safedocs"):
         tools = {
@@ -62,10 +70,15 @@ def main() -> int:
                                                     "tagged_share", "pages"])
         writer.writeheader()
         writer.writerows(rows)
+    return write_summary(rows)
+
+
+def write_summary(rows: list[dict]) -> int:
     lines = ["# Acrobat Pro next to PDFAccessGuru 1.1.0 and opendataloader-pdf (files Acrobat was given)", "",
              "Same check for every output: veraPDF PDF/UA-1 (PDFAccessGuru's veraPDF runner) and the share of text a "
              "screen reader reaches. Acrobat: Autotag document + Set Tab Order Property (Acrobat Pro 26.003.22075). "
-             "All files were untagged before.", "",
+             "All files were untagged before. Problems: veraPDF's own count where its list stops at about 10,000 "
+             "(`results/full-counts.csv`); files.csv keeps the listed counts.", "",
              "| Files | Tool | Processed | Pass PDF/UA | Problems left (total) | Median problems per file | Median share of text reached |",
              "|---|---|---|---|---|---|---|"]
     for group in ("kumar", "safedocs"):
@@ -74,7 +87,7 @@ def main() -> int:
             if not part:
                 continue
             ok = [r for r in part if r["ok"]]
-            problems = [r["problems"] for r in ok if r["problems"] is not None]
+            problems = [full(r["run_id"], r["tool"], r["problems"]) for r in ok if r["problems"] is not None]
             shares = [r["tagged_share"] for r in ok if r["tagged_share"] is not None]
             lines.append(f"| {group} ({len(part)}) | {tool} | {len(ok)} | {sum(1 for r in ok if r['passes'])} | "
                          f"{sum(problems):,} | {statistics.median(problems) if problems else '–'} | "

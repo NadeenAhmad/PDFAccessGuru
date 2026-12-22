@@ -1,0 +1,82 @@
+[
+ {
+  "id": "2508.03651v1",
+  "title": "Probing the Gaps in ChatGPT Live Video Chat for Real-World Assistance for People who are Blind or Visually Impaired",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "9495d3b4ed572fdcfcd6022e716a0742ef1ca74d",
+  "source_sha1": "2f24398976fe31d6b98d8d96872eeec238ec50ca"
+ },
+ {
+  "id": "2507.21837v2",
+  "title": "VeasyGuide: Personalized Visual Guidance for Low-vision Learners on Instructor Actions in Presentation Videos",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "96466863a4187a0bedb9dca4930fb7c89da8c5d2",
+  "source_sha1": "0122c686c35d126ddb575db65056a34f92816aec"
+ },
+ {
+  "id": "2409.08494v1",
+  "title": "WheelPoser: Sparse-IMU Based Body Pose Estimation for Wheelchair Users",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "4fa6a23bf7a7df4189305b34d185d654987c79e6",
+  "source_sha1": "64da5d846c2e0178c05124722f8d23af505e1bb0"
+ },
+ {
+  "id": "2409.03086v1",
+  "title": "Intersecting Liminality: Acquiring a Smartphone as a Blind or Low Vision Older Adult",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "d1021b3da4faaaf18b8bf095a1bad76ecc9451c0",
+  "source_sha1": "ed4bfad0c1a7d46da4d9f3ad6648a0551a7af9db"
+ },
+ {
+  "id": "2408.04500v2",
+  "title": "\"I Am Human, Just Like You\": What Intersectional, Neurodivergent Lived Experiences Bring to Accessibility Research",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "5b351e6f30ad2a1a0aca342be5d79cd0f46921bd",
+  "source_sha1": "0ff89c24206c7f29f2bf96dc3fb8bc864ad23717"
+ },
+ {
+  "id": "2310.07057v1",
+  "title": "Exploring Community-Driven Descriptions for Making Livestreams Accessible",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "4e2fa892555f03be91a8569bbaae6f7fd399c975",
+  "source_sha1": "d1ca2775e05d84da3367e16953d81d8bb6ff4ec3"
+ },
+ {
+  "id": "2309.10167v2",
+  "title": "Testaro: Efficient Ensemble Testing for Web Accessibility",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "0d8aa64ab879969e11a91ecebff5eb1ed3ee0109",
+  "source_sha1": "c8a4306d708a6d5a3cf904653a76127dddcfd257"
+ },
+ {
+  "id": "2209.13718v1",
+  "title": "A Dataset of Alt Texts from HCI Publications: Analyses and Uses Towards Producing More Descriptive Alt Texts of Data Visualizations in Scientific Papers",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "ff175c3eddda84f4f35d71c68989471522631a08",
+  "source_sha1": "22db84a01ef7cef8c9e4815efc6ffe11d269c403"
+ },
+ {
+  "id": "2208.11170v1",
+  "title": "\"It's Just Part of Me:\" Understanding Avatar Diversity and Self-presentation of People with Disabilities in Social Virtual Reality",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "1adff357edd232df2b9e06c3ed1e768fa4dc9659",
+  "source_sha1": "177c3a6e4c77eec78c7f4fe078adbb86d61d49b8"
+ },
+ {
+  "id": "2208.11071v1",
+  "title": "VRBubble: Enhancing Peripheral Awareness of Avatars for People with Visual Impairments in Social Virtual Reality",
+  "license": "http://creativecommons.org/licenses/by/4.0/",
+  "docclass": "acmart[sigconf]",
+  "pdf_sha1": "3e0e9c97cb5502f22ef86aff0c18c31e04000663",
+  "source_sha1": "abd79e73a21656ccffcf4de9d46237391a97914a"
+ }
+]

@@ -12,6 +12,7 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
+from full_counts import full
 from paths import RESULTS, RUN_TABLES
 
 SETS = [("kumar", "Kumar benchmark"), ("safedocs", "SafeDocs"), ("reference", "Reference Suite")]
@@ -53,10 +54,12 @@ def main() -> int:
             lines.append(
                 f"| {label} | {ai} | {len(rows)}{'' if len(done) == len(rows) else f' ({len(done)} processed)'} "
                 f"| {passes_before} → **{passes_after}** "
-                f"| {int(sum(number(r['problems_before']) for r in done)):,} → **{int(sum(number(r['problems_after']) for r in done)):,}** "
+                f"| {int(sum(full(r['run_id'], 'original', r['problems_before']) for r in done)):,} → **{int(sum(number(r['problems_after']) for r in done)):,}** "
                 f"| {worse} | {look} | {text} | {int(sum(number(r['ai_picture']) for r in done)):,} "
                 f"| {sum(number(r['cost_usd']) for r in done):.2f} | {sum(number(r['seconds']) for r in rows) / 3600:.1f} |")
-    lines += ["", "- *Files with more failing rules*: the fixed file fails more distinct PDF/UA rules than the original.",
+    lines += ["", "- *Problems*: veraPDF's own count for the 16 original files above its list limit of about 10,000 "
+              "(`results/full-counts.csv`, `full_counts.py`).",
+              "- *Files with more failing rules*: the fixed file fails more distinct PDF/UA rules than the original.",
               "- *Pages that look different / whose text differs*: `no_harm.py`, independent of the tool's own safeguards.",
               "- The online AI (Gemma 4 26B and GPT-6 Luna through OpenRouter) writes descriptions of pictures and formulas;",
               "  everything else is the same in every setting."]

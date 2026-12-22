@@ -1,0 +1,14 @@
+[
+ {
+  "tool": "itagpdf",
+  "exit": 0,
+  "seconds": 293,
+  "cost_usd": 0.0614
+ },
+ {
+  "tool": "ours",
+  "exit": 0,
+  "seconds": 113,
+  "cost_usd": 0.00303
+ }
+]

@@ -1,0 +1,127 @@
+{
+ "truth": {
+  "headings": 42,
+  "figures": 2,
+  "tables": 4,
+  "images": 2,
+  "title": "exploringcommunitydrivendescriptionsformakinglivestreamsaccessible"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 29,
+  "pdfua_rules": 3,
+  "text_reachable": 0.985,
+  "headings_in_source": 42,
+  "headings_found": 40,
+  "headings_found_anywhere_v1": 41,
+  "headings_found_by_kind": {
+   "class": "4/4",
+   "section": "9/10",
+   "subsection": "10/10",
+   "subsubsection": "17/18",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "39/39",
+  "heading_tags_total": 42,
+  "wrong_headings": 0,
+  "wrong_heading_examples": [],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1INTRODUCTION"
+  ],
+  "figures_in_source": 2,
+  "images_in_source": 2,
+  "figure_tags": 1,
+  "figures_with_alt": 1,
+  "tables_in_source": 4,
+  "table_tags": 3,
+  "th_cells": 25,
+  "title": "Exploring Community-Driven Descriptions for Making Livestreams Accessible",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 5,
+   "Document": 1,
+   "Figure": 1,
+   "H1": 1,
+   "H2": 14,
+   "H3": 10,
+   "H4": 17,
+   "L": 5,
+   "LBody": 58,
+   "LI": 58,
+   "Lbl": 58,
+   "P": 105,
+   "TD": 52,
+   "TH": 3,
+   "TR": 51,
+   "Table": 3
+  },
+  "alt_examples": [
+   "A description playback application interface divided into two parts. Panel A shows the source video of a person named Kaycem wearing headphones and a purple shirt, gesturing toward the camera. Panel B shows the description box containing the text: Kaycem stops drawing and gestures to the camera."
+  ]
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 416,
+  "pdfua_rules": 12,
+  "text_reachable": 0.986,
+  "headings_in_source": 42,
+  "headings_found": 22,
+  "headings_found_anywhere_v1": 23,
+  "headings_found_by_kind": {
+   "class": "3/4",
+   "section": "9/10",
+   "subsection": "10/10",
+   "subsubsection": "0/18",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "21/21",
+  "heading_tags_total": 29,
+  "wrong_headings": 5,
+  "wrong_heading_examples": [
+   "",
+   "",
+   "",
+   "ASSETS’23,October22–25,2023,NewYork,NY,USA",
+   "ASSETS’23,October22–25,2023,NewYork,NY,USA"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "4AUDIENCESTUDY"
+  ],
+  "figures_in_source": 2,
+  "images_in_source": 2,
+  "figure_tags": 2,
+  "figures_with_alt": 2,
+  "tables_in_source": 4,
+  "table_tags": 4,
+  "th_cells": 16,
+  "title": "Exploring Community-Driven Descriptions for Making Livestreams Accessible",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 88,
+   "Caption": 4,
+   "Document": 1,
+   "Figure": 2,
+   "H1": 1,
+   "H2": 16,
+   "H3": 12,
+   "L": 3,
+   "LBody": 5,
+   "LI": 5,
+   "Note": 1,
+   "P": 101,
+   "Sect": 13,
+   "TD": 168,
+   "TH": 16,
+   "TR": 30,
+   "Table": 4
+  },
+  "alt_examples": [
+   "A multi-panel screenshot illustrating a user interface for managing video descriptions, with various interface elements labeled with letters A through G.   Panel A shows a person (Kaycem) sitting at a desk in front of a camera and microphone. Panel B shows a close-up of the person's face. Panel C shows a top-down view of a computer monitor displaying a live stream on Twitch. Panel D shows a close-",
+   "A two-panel figure consisting of a video still and a text box. Panel A shows a medium shot of a person named Kaycem, a man with dark hair wearing headphones and a purple t-shirt, sitting in front of a microphone and a drawing tablet. He is gesturing with his hands toward the camera. Panel B is a text box titled \"Description Box\" which contains the text: \"Kaycem stops drawing and gestures to the ca"
+  ]
+ }
+}

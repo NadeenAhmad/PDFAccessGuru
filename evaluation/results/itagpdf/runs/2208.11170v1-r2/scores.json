@@ -1,0 +1,80 @@
+{
+ "truth": {
+  "headings": 36,
+  "figures": 4,
+  "tables": 2,
+  "images": 66,
+  "title": "itsjustpartofmeunderstandingavatardiversityandselfpresentationofpeoplewithdisabilitiesinsocialvirtualreality"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.99,
+  "headings_in_source": 36,
+  "headings_found": 24,
+  "headings_found_anywhere_v1": 26,
+  "headings_found_by_kind": {
+   "class": "4/5",
+   "section": "7/7",
+   "subsection": "10/10",
+   "subsubsection": "3/14",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "23/23",
+  "heading_tags_total": 41,
+  "wrong_headings": 15,
+  "wrong_heading_examples": [
+   ",robotavatar=",
+   ",objectavatar=",
+   ",fullbodyavatarincludeshead,upperbody,armhand,leg=",
+   ",cartoonavatar=",
+   ",animalavatar=",
+   ",abstractavatar=",
+   ",partialbodyavatarincludeshead,upperbody,arm,hand=",
+   ",floatingupperbodywithoutarm=",
+   ",floatingheadwithoutneck=",
+   ",floatingfingerlesshand=",
+   ",avatarfeaturecustomization=",
+   ",floatinghand="
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "KEYWORDS"
+  ],
+  "figures_in_source": 4,
+  "images_in_source": 66,
+  "figure_tags": 4,
+  "figures_with_alt": 4,
+  "tables_in_source": 2,
+  "table_tags": 1,
+  "th_cells": 6,
+  "title": "``It's Just Part of Me:'' Understanding Avatar Diversity and Self-presentation of People with Disabilities in Social Vir",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 6,
+   "Document": 1,
+   "Figure": 4,
+   "H1": 1,
+   "H2": 12,
+   "H3": 25,
+   "H4": 3,
+   "L": 6,
+   "LBody": 95,
+   "LI": 95,
+   "Lbl": 95,
+   "P": 181,
+   "TD": 54,
+   "TH": 5,
+   "TR": 20,
+   "Table": 1
+  },
+  "alt_examples": [
+   "Figure 1 shows two examples of avatar customization. Panel A shows a menu in Meta Avatars for selecting different hearing device styles and colors. Panel B shows a TimeXR avatar with a slider set to 4 out of 4 to represent maximum sagging facial skin to indicate an older age.",
+   "Figure 2 shows two examples of disability representation in social VR. Panel A displays a user interface for H-P6, featuring a mini status that reads 'I'm Deaf :D'. Panel B shows a full-body avatar with an ID badge on the chest and hands with black outlines to represent the user's identity.",
+   "Figure 3 shows four panels related to sign language in Virtual Reality (VR). Panel A displays a comparison chart of the American Sign Language (ASL) alphabet using a standard hand icon versus a VR avatar. Panel B shows a VR avatar performing a hand gesture. Panel C shows a close-up of a VR hand performing the Rock and Roll gesture. Panel D shows a warehouse environment containing multiple sign ava",
+   "A multi-panel figure showing hand gesture interfaces. Panel A is a VRChat Oculus Hand Chart displaying eight hand gestures with corresponding controller inputs: Hand Open, Victory, Finger Point, Hand Gun, Thumbs Up, Fist, and Rock n Roll. Panel B shows a Unity animator interface for Right Hand Gestures, displaying a state machine with nodes for Idle, Any State, Fist, Open, Point, RockNRoll, Gun, a"
+  ]
+ }
+}

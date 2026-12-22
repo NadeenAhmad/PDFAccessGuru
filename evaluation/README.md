@@ -8,7 +8,9 @@ the scripts, the lists of test files, the result tables, the logs and the expert
 - **On what:** 316 real PDF files from three public sources (below). The PDFs themselves are not stored here, because
   they are third-party content. `get_data.py` downloads them from their sources and checks each one against its SHA-1.
 - **Compared with:** Adobe Acrobat Pro (Autotag), opendataloader-pdf (free automatic tagging), and PAVE 2.0
-  [[4]](#references).
+  [[4]](#references); on 10 research papers also with iTagPDF [[5]](#references) (section 9).
+- **With people:** a user study in which people who make PDF documents at work used the tool on their own computer
+  (section 10; still running).
 
 ## Results
 
@@ -22,7 +24,7 @@ A file **passes** when the PDF checker veraPDF finds no problem against PDF/UA, 
 **Problems** are the failed checks it reports. Where two numbers are given, the first is without AI and the second with
 AI. The AI only writes descriptions of pictures and formulas; everything else is the same.
 
-**How sure are the differences?** Every comparison below was tested on the same files or items (Wilcoxon
+**How sure are the differences?** Every comparison in sections 1–8 was tested on the same files or items (Wilcoxon
 signed-rank test for numbers, exact McNemar test for yes/no), with p corrected for all 36 tests together (Holm).
 Details: [`results/significance/summary.md`](results/significance/summary.md).
 
@@ -30,12 +32,15 @@ Details: [`results/significance/summary.md`](results/significance/summary.md).
 
 | Test set | Files | Passing before | Passing after | Problems before | Problems after |
 |---|---|---|---|---|---|
-| Kumar benchmark | 107 | 0 | 56 to 62 | 101,020 | 4,929 to 4,789 |
-| SafeDocs | 200 | 0 | 146 to 153 | 316,730 | 14,331 to 14,072 |
+| Kumar benchmark | 107 | 0 | 56 to 62 | 113,336 | 4,929 to 4,789 |
+| SafeDocs | 200 | 0 | 146 to 153 | 1,131,142 | 14,331 to 14,072 |
 
 - No file passed before fixing.
 - After fixing, more than half of the Kumar files and about three quarters of the SafeDocs files pass.
-- About 95% of the problems are gone.
+- About 96% of the problems are gone on the Kumar files and 99% on SafeDocs.
+- veraPDF lists at most about 10,000 problems per file. For the 30 files above that limit (16 originals,
+  8 Acrobat Pro and 6 opendataloader-pdf outputs; no PDFAccessGuru output) all tables use veraPDF's own count:
+  [`results/full-counts.csv`](results/full-counts.csv), made by `full_counts.py`.
 - Both changes are significant, with and without AI (p < 0.001).
 
 ### 2. Which problems does it fix?
@@ -80,11 +85,11 @@ problems.
 |---|---|---|---|
 | **156 untagged files** (Kumar and SafeDocs) | | | |
 | Files passing | 0 | 0 | 107 to 108 |
-| Problems left | 192,404 | 158,025 ² | 12,753 to 12,514 |
+| Problems left | 1,216,567 | 508,667 ² | 12,753 to 12,514 |
 | Text a screen reader can reach (median per file) | 81% | 85% | 99% |
 | **All 316 files** | | | |
 | Files passing | not tested ¹ | 11 | 211 to 222 |
-| Problems left (417,750 before) | not tested ¹ | 214,001 ² | 19,260 to 18,952 |
+| Problems left (1,244,478 before) | not tested ¹ | 564,643 ² | 19,260 to 18,952 |
 | Files with more problems than before | not tested ¹ | 57 | 2 |
 | **4 PAVE documents** | | | |
 | Files passing | 0 of 4 | 0 of 4 | 2 of 4 (PAVE 2.0: 0 of 4) |
@@ -92,7 +97,7 @@ problems.
 
 ¹ Acrobat Pro was tested only on the 156 untagged files. On files that already have tags, its Autotag would replace
 the author's tags with its own, so it was not used on them.
-² opendataloader-pdf stopped with an error on 4 untagged SafeDocs files; they are left out of its numbers (406,440
+² opendataloader-pdf stopped with an error on 4 untagged SafeDocs files; they are left out of its numbers (1,221,360
 problems before on the 312 files it processed).
 
 **Files with each kind of problem on the 156 untagged files**
@@ -111,8 +116,10 @@ problems before on the 312 files it processed).
 ³ Untagged files have no tagged pictures, so veraPDF finds none without a description.
 ⁴ opendataloader-pdf describes every picture as "image 1", "image 2", and so on, which veraPDF accepts.
 
-- On the same untagged files, PDFAccessGuru leaves about 15 times fewer problems than Acrobat Pro and 12 times fewer
-  than opendataloader-pdf. On all 316 files it removes about 95% of the problems; opendataloader-pdf removes about half.
+- On the same untagged files, PDFAccessGuru leaves about 95 times fewer problems than Acrobat Pro and 40 times fewer
+  than opendataloader-pdf. One Acrobat Pro output (SafeDocs file 0000888) alone has 932,293 problems; without it, the
+  ratio to Acrobat Pro is about 22. On all 316 files PDFAccessGuru removes about 98% of the problems;
+  opendataloader-pdf removes about half.
 - Files passing, problems left and text reached: PDFAccessGuru is significantly better than Acrobat Pro and
   opendataloader-pdf, with and without AI (p < 0.001 for every comparison).
 - Acrobat Pro and opendataloader-pdf tag the content, but leave the language and the document settings unset. Acrobat
@@ -247,6 +254,67 @@ accessibility tree that screen readers use.
 - This is what one viewer (Firefox) passes on. Other viewers and screen readers may interpret the same tags
   differently, and no screen-reader user tested the files.
 
+### 9. How does it compare with iTagPDF on research papers?
+
+iTagPDF [[5]](#references) tags a research paper with the help of its LaTeX source. The test files above have no
+source, so both tools were run on 10 papers of the ASSETS conference from arXiv instead: CC BY 4.0, ACM format, PDF
+without tags, LaTeX source available ([`itagpdf/papers.json`](itagpdf/papers.json)). Both used the same AI model
+(Gemma 4 26B through OpenRouter); iTagPDF also got the LaTeX source, PDFAccessGuru only the PDF. Every output was
+scored against the paper's LaTeX source, and checked with the same veraPDF check as above. This comparison was run on
+22 December 2026 with the PyPI version of that day.
+
+| | PDFAccessGuru | iTagPDF |
+|---|---|---|
+| Headings found in the right place (378 in the sources) | **85%** | 63% |
+| Sub-sub-section headings (1.1.1) found | **66 of 93** | 0 of 93 |
+| Wrong headings (text that is no heading) | **20** | 58 |
+| Heading levels right | 100% | 100% |
+| PDF/UA problems per paper, median (range) | **1** (0–29) | 559.5 (136–1,355) |
+| Papers with no PDF/UA problem | **5 of 10** | 0 of 10 |
+| Text a screen reader can reach (mean) | 97.4% | **98.1%** |
+| Figure tags, all with alt text (46 figures in the sources) | 58 | 52 |
+| Table tags (30 tables in the sources) | 28 | **30** |
+| Time per paper (mean) | **1.8 min** | 4.3 min |
+| Online cost per paper (mean) | **USD 0.0025** | USD 0.057 |
+
+- PDFAccessGuru finds more headings in the right place and marks far fewer other lines as headings. iTagPDF finds no
+  heading below the subsection level. Neither tool finds the unnumbered headings run into the text (`\paragraph`,
+  0 of 17).
+- With PDFAccessGuru, half of the papers pass PDF/UA; with iTagPDF, none does.
+- iTagPDF reaches slightly more of the text and tags every table.
+- Both tools give every figure tag alt text. There are more figure tags than figures, because sub-pictures get their own.
+- PDFAccessGuru gave the same result in a second run on 9 of the 10 papers (on the tenth: 2 against 4 font problems).
+  iTagPDF ran once. Neither tool failed on any paper.
+- All 10 papers have bookmarks (an outline), which PDFAccessGuru uses as one hint for headings, so papers without
+  bookmarks may come out less well.
+- With 10 papers, these differences were not tested for significance.
+
+Per paper: [`results/itagpdf/summary.md`](results/itagpdf/summary.md) and [`files.csv`](results/itagpdf/files.csv).
+
+### 10. What do people who make PDF documents say? (user study, still running)
+
+In video calls of about an hour, people who make PDF documents at work installed PDFAccessGuru on their own computer
+and made two files accessible: **Task A**, a 2-page example handout
+([`task-A-workshop-handout.pdf`](user-study-1/task-A-workshop-handout.pdf)), and **Task B**, one of their own documents.
+They thought aloud, then filled in the System Usability Scale (SUS) [[6]](#references) and the raw NASA Task Load
+Index (TLX) [[7]](#references), and were interviewed. The materials are in [`user-study-1/`](user-study-1).
+
+Results of the first 4 participants (P01–P04); more sessions follow until mid-January 2027:
+
+| | Task A (example, 2 pages) | Task B (own document, 1–98 pages) |
+|---|---|---|
+| Minutes, median (range) | 9.2 (8–12) | 14.8 (10–39) |
+| Completed alone / with a hint / not | 1 / 3 / 0 | 1 / 3 / 0 |
+| Output passes PDF/UA | 4 of 4 | 3 of 4 |
+
+- **Install:** median 2.2 minutes (1.3–14.5); everyone needed a hint, most often where to find the app afterwards.
+- **SUS:** median 85 (77.5–90), all 4 above the average of 68. **Raw TLX:** median 12.5 of 100 (5.8–15.8): low workload.
+- The one Task B output that does not pass is an 82-page thesis (1,097 problems left).
+
+Per participant: [`results/user-study-1/sessions.csv`](results/user-study-1/sessions.csv) and
+[`summary.md`](results/user-study-1/summary.md). Not published: names, dates, recordings, transcripts, interview notes,
+free-text answers, age, gender and the participants' own files.
+
 ### Where the results are
 
 | Question | Results |
@@ -312,6 +380,17 @@ python evaluation/significance.py            # paired tests of every difference 
 python evaluation/screen_reader_list.py      # every original and output -> work/screen-reader/list.csv
 node evaluation/screen-reader/screen_reader_view.mjs evaluation/work/screen-reader/list.csv evaluation/work/screen-reader/view.jsonl
 python evaluation/screen_reader_summary.py   # -> results/screen-reader/summary.md and files.csv
+
+# 5. Full problem counts above veraPDF's list limit (needs the outputs of steps 2 and 3)
+python evaluation/full_counts.py             # -> results/full-counts.csv; then rerun summary.py, acrobat_summary.py, significance.py
+
+# 6. iTagPDF on 10 arXiv papers (needs tesseract, Java, Maven; about 1 hour, USD 0.60 online)
+python evaluation/itagpdf/get_papers.py      # the 10 papers and their LaTeX sources, checked by SHA-1
+bash evaluation/itagpdf/setup_itagpdf.sh     # iTagPDF at the commit used, its weights, PDFAccessGuru from PyPI
+OPENROUTER_API_KEY=... bash evaluation/itagpdf/run_all.sh   # -> results/itagpdf/
+
+# 7. User study numbers
+python evaluation/user-study-1/summarise.py  # results/user-study-1/sessions.csv -> summary.md
 ```
 
 The times are for the computer used: a MacBook Pro (Intel Core i9-9880H, 8 cores, 32 GB, macOS 15.5), 3 files at a
@@ -337,6 +416,9 @@ scripts. The full run was not repeated.
 | [`results/significance/`](results/significance) | Paired tests of every difference in the tables above (`tests.csv`: every test with its raw and corrected p) |
 | [`rating-site-sample/`](rating-site-sample) | The rating site as the judges saw it, with 6 Kumar files ([open it online](https://nadeenahmad.github.io/PDFAccessGuru/evaluation/rating-site-sample/); answers are not sent anywhere) |
 | [`results/sets/`](results/sets), [`results/pictures/`](results/pictures) | The lists of test files and pictures |
+| [`results/full-counts.csv`](results/full-counts.csv) | veraPDF's own count for the 30 files above its list limit of about 10,000 problems |
+| [`itagpdf/`](itagpdf), [`results/itagpdf/`](results/itagpdf) | The iTagPDF comparison: papers, setup, scripts; scores per paper and run |
+| [`user-study-1/`](user-study-1), [`results/user-study-1/`](results/user-study-1) | The user study: invitation, install guide, session script, questionnaires, interview guide, Task A file; anonymised results |
 | [`logs/`](logs) | Run logs of the final run, and every paid AI request with its price |
 
 Test files go to `evaluation/data/` and raw outputs (fixed PDFs, full reports) to `evaluation/work/`. Both are ignored
@@ -366,6 +448,10 @@ by git; other folders can be set with `PDFACCESSGURU_EVAL_DATA` and `PDFACCESSGU
 | Expert judgement | `score_expert.py` | Scores of the judges' answers: pictures, PAVE criteria, links, titles and language |
 | Significance | `significance.py` | Paired tests (Wilcoxon, McNemar, Holm) of every difference in the README tables; standard library only |
 | Assistive technologies | `screen_reader_list.py`, `screen-reader/screen_reader_view.mjs`, `screen_reader_summary.py` | Every original and output read with pdf.js (Firefox's PDF viewer): headings, alt text, table header cells, language, title |
+| Full counts | `full_counts.py` | veraPDF's own problem count where its list stops at about 10,000; used by `summary.py`, `acrobat_summary.py` and `significance.py` |
+| iTagPDF | `itagpdf/get_papers.py`, `itagpdf/setup_itagpdf.sh` (+ `.py`) | The 10 papers; iTagPDF set up at the commit used, with two small changes (same model for both tools; page images without poppler) |
+| | `itagpdf/run_compare.py`, `itagpdf/score_compare.py`, `itagpdf/run_all.sh`, `itagpdf/make_table.py` | Both tools on one paper with time and cost; scores against the LaTeX source (headings in the right place, PDF/UA, text reached, figures, tables); all papers; the table |
+| User study | `user-study-1/make_task_pdf.py`, `user-study-1/summarise.py` | The Task A file; the study numbers from the anonymised session table |
 
 ## References
 
@@ -384,3 +470,10 @@ by git; other folders can be set with `PDFACCESSGURU_EVAL_DATA` and `PDFACCESSGU
    Scientific PDFs for People with Visual Impairments: Step-by-Step PDF Remediation to Improve Tag Accuracy. In
    *Proceedings of the 2025 CHI Conference on Human Factors in Computing Systems (CHI '25)*. ACM.
    https://doi.org/10.1145/3706598.3713084
+5. Peya Mowar, Aaron Steinfeld, and Jeffrey P. Bigham. 2026. iTagPDF: Towards Finally Automating PDF Accessibility.
+   In *Proceedings of the 2026 CHI Conference on Human Factors in Computing Systems (CHI '26)*. ACM.
+   https://doi.org/10.1145/3772318.3790289 (code: https://huggingface.co/spaces/peyajm29/iTagPDF)
+6. John Brooke. 1996. SUS: A "quick and dirty" usability scale. In *Usability Evaluation in Industry*. Taylor &
+   Francis, 189–194.
+7. Sandra G. Hart and Lowell E. Staveland. 1988. Development of NASA-TLX (Task Load Index): Results of Empirical and
+   Theoretical Research. In *Advances in Psychology* 52, 139–183. https://doi.org/10.1016/S0166-4115(08)62386-9
