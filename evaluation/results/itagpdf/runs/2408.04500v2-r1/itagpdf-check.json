@@ -1,0 +1,19 @@
+{
+ "file": "tagged_output.pdf",
+ "ok": true,
+ "error": "",
+ "passes": false,
+ "problems": 1355,
+ "rules": 6,
+ "by_rule": {
+  "5-1": 1,
+  "7.18.5-2": 609,
+  "7.21.4.1-1": 1,
+  "7.1-3": 128,
+  "7.9-1": 7,
+  "7.18.1-2": 609
+ },
+ "tagged_share": 0.9875202785884952,
+ "pages": 21,
+ "seconds": 6.7
+}

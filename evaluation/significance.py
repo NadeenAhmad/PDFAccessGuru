@@ -24,6 +24,7 @@ import csv
 import math
 import statistics
 
+from full_counts import full
 from paths import RESULTS
 
 OUT = RESULTS / "significance"
@@ -105,7 +106,7 @@ def automatic(tests: list[dict]) -> None:
             pairs = [(tools[pag[setting]], tools[other]) for tools in files.values() if pag[setting] in tools and other in tools]
             group = "4. Other tools: 156 untagged files"
             ours = [float(p["problems"]) for p, _ in pairs]
-            theirs = [float(o["problems"]) for _, o in pairs]
+            theirs = [float(full(o["run_id"], o["tool"], o["problems"])) for _, o in pairs]
             tests.append(test(group, f"{label} vs {other_label}", "problems left (median)", len(pairs),
                               statistics.median(ours), statistics.median(theirs), wilcoxon(ours, theirs)))
             passes = ([p["passes"] == "True" for p, _ in pairs], [o["passes"] == "True" for _, o in pairs])
@@ -125,7 +126,7 @@ def automatic(tests: list[dict]) -> None:
             before += [ours[k] for k in ours]
             after += [(ours[k], theirs[k]) for k in ours if k in theirs]
         group = "1. Before and after fixing: all 316 files"
-        problems_before = [float(r["problems_before"]) for r in before]
+        problems_before = [float(full(r["run_id"], "original", r["problems_before"])) for r in before]
         problems_after = [float(r["problems_after"]) for r in before]
         tests.append(test(group, f"{label}: after vs before", "problems (median)", len(before),
                           statistics.median(problems_after), statistics.median(problems_before),
@@ -135,7 +136,7 @@ def automatic(tests: list[dict]) -> None:
                           mcnemar([r["passes"] == "True" for r in before], [float(r["problems_before"]) == 0 for r in before])))
         group = "4. Other tools: all files opendataloader-pdf processed"
         ours = [float(p["problems_after"]) for p, _ in after]
-        theirs = [float(o["problems"]) for _, o in after]
+        theirs = [float(full(o["run_id"], "opendataloader-pdf", o["problems"])) for _, o in after]
         tests.append(test(group, f"{label} vs opendataloader-pdf", "problems left (median)", len(after),
                           statistics.median(ours), statistics.median(theirs), wilcoxon(ours, theirs)))
         passes = ([p["passes"] == "True" for p, _ in after], [o["passes"] == "True" for _, o in after])

@@ -1,0 +1,129 @@
+{
+ "truth": {
+  "headings": 37,
+  "figures": 1,
+  "tables": 2,
+  "images": 2,
+  "title": "intersectingliminalityacquiringasmartphoneasablindorlowvisionolderadult"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 2,
+  "pdfua_rules": 2,
+  "text_reachable": 0.992,
+  "headings_in_source": 37,
+  "headings_found": 27,
+  "headings_found_anywhere_v1": 28,
+  "headings_found_by_kind": {
+   "class": "3/4",
+   "section": "7/8",
+   "subsection": "10/10",
+   "subsubsection": "7/7",
+   "paragraph": "0/8"
+  },
+  "heading_levels_right": "26/26",
+  "heading_tags_total": 29,
+  "wrong_headings": 0,
+  "wrong_heading_examples": [],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "CCSCONCEPTS"
+  ],
+  "figures_in_source": 1,
+  "images_in_source": 2,
+  "figure_tags": 2,
+  "figures_with_alt": 2,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 8,
+  "title": "Intersecting Liminality: Acquiring a Smartphone as a Blind or Low Vision Older Adult",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 4,
+   "Document": 1,
+   "Figure": 2,
+   "H1": 1,
+   "H2": 11,
+   "H3": 10,
+   "H4": 7,
+   "L": 18,
+   "LBody": 90,
+   "LI": 90,
+   "Lbl": 90,
+   "P": 182,
+   "TD": 138,
+   "TH": 8,
+   "TR": 27,
+   "Table": 2
+  },
+  "alt_examples": [
+   "Figure 1 illustrates the concept of Intersecting Liminality through three panels. Panel A shows an older adult who has acquired a smartphone, represented by a central cloud with intersecting axes for Aging, Technology, and Blindness, connecting states like Sighted, Younger, and Smartphone Non-User to Blind, Smartphone User, and Older. Panel B shows a person in a liminal space being pushed into the",
+   "A conceptual diagram of Intersecting Liminality showing a person at the center of a cloud, being pushed between different identity states by three intersecting life transitions. Aging transitions the person from an Earlier Life Stage to a Later Life Stage. Technology transitions the person from a Technology Non-User to a Technology User. Disability transitions the person from Non-Disabled to Disab"
+  ]
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 735,
+  "pdfua_rules": 11,
+  "text_reachable": 0.985,
+  "headings_in_source": 37,
+  "headings_found": 19,
+  "headings_found_anywhere_v1": 20,
+  "headings_found_by_kind": {
+   "class": "3/4",
+   "section": "7/8",
+   "subsection": "9/10",
+   "subsubsection": "0/7",
+   "paragraph": "0/8"
+  },
+  "heading_levels_right": "18/18",
+  "heading_tags_total": 27,
+  "wrong_headings": 6,
+  "wrong_heading_examples": [
+   "I rLowVisionOlderAdult",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "a",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "ABSTRACT"
+  ],
+  "figures_in_source": 1,
+  "images_in_source": 2,
+  "figure_tags": 2,
+  "figures_with_alt": 2,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 5,
+  "title": "Intersecting Liminality: Acquiring a Smartphone as a Blind or Low Vision Older Adult",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 176,
+   "Caption": 2,
+   "Document": 1,
+   "Figure": 2,
+   "H1": 2,
+   "H2": 16,
+   "H3": 9,
+   "L": 3,
+   "LBody": 4,
+   "LI": 4,
+   "Note": 2,
+   "P": 94,
+   "Sect": 14,
+   "TD": 27,
+   "TH": 5,
+   "TR": 15,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A three-panel conceptual diagram (A, B, and C) illustrating the intersection of user identity and external factors (Aging, Technology, and Blindness) represented by lines passing through a central cloud.  In Panel A, a central cloud contains several user profiles: a \"Smartphone User,\" an \"Older\" individual, and a \"Sighted\" individual. These profiles are connected by gray lines to various axes: \"Yo",
+   "Intersecting Liminality. In the middle of the figure there is a cloud signifying a liminal space, and in the middle of the cloud is a person icon. Three axes go through the cloud and intersect in the middle of the cloud. Each axis represents a life transition a person might go through. First axis is aging, from an earlier life stage to a later life stage. Second axis is technology, from being a te"
+  ]
+ }
+}

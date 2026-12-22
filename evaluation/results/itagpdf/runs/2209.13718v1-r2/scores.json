@@ -1,0 +1,72 @@
+{
+ "truth": {
+  "headings": 26,
+  "figures": 4,
+  "tables": 4,
+  "images": 8,
+  "title": "adatasetofalttextsfromhcipublications"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.987,
+  "headings_in_source": 26,
+  "headings_found": 25,
+  "headings_found_anywhere_v1": 26,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "6/7",
+   "subsection": "11/11",
+   "subsubsection": "3/3",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "24/24",
+  "heading_tags_total": 28,
+  "wrong_headings": 1,
+  "wrong_heading_examples": [
+   "AllenInstituteforAISeattle,WA,USA"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1INTRODUCTION"
+  ],
+  "figures_in_source": 4,
+  "images_in_source": 8,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 4,
+  "table_tags": 3,
+  "th_cells": 10,
+  "title": "A Dataset of Alt Texts from HCI Publications",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 8,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 1,
+   "H2": 12,
+   "H3": 12,
+   "H4": 3,
+   "L": 10,
+   "LBody": 82,
+   "LI": 82,
+   "Lbl": 82,
+   "P": 96,
+   "TD": 38,
+   "TH": 5,
+   "TR": 21,
+   "Table": 3
+  },
+  "alt_examples": [
+   "Bar chart showing the percentage of participants who want to read material in American Sign Language (ASL) text, comparing Deaf/Hard-of-hearing and Hearing populations. For the Deaf/Hard-of-hearing group, the most desired materials are Website content (70%), Printed content (60%), and Email (45%), while the least desired are Other (near 0%) and None (approximately 15%). For the Hearing group, the ",
+   "A line chart showing the average time in seconds taken on all tasks across six sessions. The Finger Pointing mode generally takes the most time, followed by Silent, with Verbal taking the least time, though Verbal is higher than Silent in sessions 4 and 6. The Verbal mode shows a significant spike at session 4. A single data point for Braille is shown at session 6, positioned between the Verbal an",
+   "The plot shows the mean proportion of image pixels differentiable (independent) for 0% to 100% of the population for websites and infographics. Both plots start at 100% differentiable at 0% of the population and gradually fall to 80% differentiable at 75% of the population. The plots diverge as they fall more quickly until a plateau is reached at 88% of the population, where websites are 60% diffe",
+   "Line chart showing the proportion of analyzed PDFs with valid alt-text from 2010 to 2021. The proportion starts near 0.00 in 2010 and 2011, rises to approximately 0.03 in 2014, remains relatively stable between 0.02 and 0.05 until 2019, and then increases sharply to reach a peak of approximately 0.13 in 2021. A light blue shaded area represents the 95 percent confidence interval.",
+   "Two bar charts showing the distribution of alt-text content levels. The top chart, Distribution of alt-text max content level, shows the number of alt-texts by their maximum level: level 0 has approximately 5, level 1 has approximately 185, level 2 has approximately 175, level 3 has approximately 160, and level 4 has approximately 10.",
+   "Line chart showing the proportion of semantic levels present in annotated alt-text from 2010 to 2021. Level 1 (L1) remains the most frequent, staying near a proportion of 1.00 throughout most years, except for a dip to approximately 0.75 in 2013. Level 2 (L2) fluctuates between 0.35 and 0.72. Level 3 (L3) varies between 0.23 and 0.68. Level 4 (L4) is the least frequent, consistently remaining near",
+   "Box plot showing the relationship between the number of semantic levels of information and the length of alt-text in characters. As the number of levels increases from 0 to 3, the median length of alt-text increases, with level 3 having a median length of approximately 400 characters. Level 4 shows a smaller range with a median near 450 characters. All levels except level 0 show several high-value"
+  ]
+ }
+}

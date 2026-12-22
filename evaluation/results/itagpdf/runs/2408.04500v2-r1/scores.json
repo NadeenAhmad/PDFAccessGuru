@@ -1,0 +1,111 @@
+{
+ "truth": {
+  "headings": 40,
+  "figures": 0,
+  "tables": 0,
+  "images": 0,
+  "title": "iamhumanjustlikeyouwhatintersectionalneurodivergentlivedexperiencesbringtoaccessibilityresearch"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.989,
+  "headings_in_source": 40,
+  "headings_found": 34,
+  "headings_found_anywhere_v1": 34,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "10/10",
+   "subsection": "19/25",
+   "subsubsection": "0/0",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "33/33",
+  "heading_tags_total": 37,
+  "wrong_headings": 2,
+  "wrong_heading_examples": [
+   "Principle1:Examinepower.",
+   "Principle7:Makelaborvisible."
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 0,
+  "images_in_source": 0,
+  "figure_tags": 0,
+  "figures_with_alt": 0,
+  "tables_in_source": 0,
+  "table_tags": 0,
+  "th_cells": 0,
+  "title": "``I Am Human, Just Like You'': What Intersectional, Neurodivergent Lived Experiences Bring to Accessibility Research",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Document": 1,
+   "H1": 1,
+   "H2": 15,
+   "H3": 21,
+   "L": 12,
+   "LBody": 249,
+   "LI": 249,
+   "Lbl": 2,
+   "P": 187
+  },
+  "alt_examples": []
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 1355,
+  "pdfua_rules": 6,
+  "text_reachable": 0.988,
+  "headings_in_source": 40,
+  "headings_found": 28,
+  "headings_found_anywhere_v1": 28,
+  "headings_found_by_kind": {
+   "class": "3/5",
+   "section": "9/10",
+   "subsection": "16/25",
+   "subsubsection": "0/0",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "27/27",
+  "heading_tags_total": 37,
+  "wrong_headings": 8,
+  "wrong_heading_examples": [
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "3",
+   "7Mingusdescribesthe“medical-industrialcomplex”asasystem“targ",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada",
+   "ASSETS’24,October27–30,2024,St.John’s,NL,Canada"
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 0,
+  "images_in_source": 0,
+  "figure_tags": 0,
+  "figures_with_alt": 0,
+  "tables_in_source": 0,
+  "table_tags": 0,
+  "th_cells": 0,
+  "title": "“1 Am Human, Just Like You”: What Intersectional, Neurodivergent Lived Experiences Bring to Accessibility Research",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 389,
+   "Document": 1,
+   "H1": 1,
+   "H2": 19,
+   "H3": 17,
+   "L": 14,
+   "LBody": 20,
+   "LI": 20,
+   "Note": 7,
+   "P": 159,
+   "Sect": 21
+  },
+  "alt_examples": []
+ }
+}

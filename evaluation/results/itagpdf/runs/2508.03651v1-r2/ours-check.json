@@ -1,0 +1,15 @@
+{
+ "file": "fixed.pdf",
+ "ok": true,
+ "error": "",
+ "passes": false,
+ "problems": 2,
+ "rules": 2,
+ "by_rule": {
+  "7.21.5-1": 1,
+  "7.21.4.1-2": 1
+ },
+ "tagged_share": 0.9950400610454025,
+ "pages": 14,
+ "seconds": 2.6
+}

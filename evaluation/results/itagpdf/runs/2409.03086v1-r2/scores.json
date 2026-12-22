@@ -1,0 +1,65 @@
+{
+ "truth": {
+  "headings": 37,
+  "figures": 1,
+  "tables": 2,
+  "images": 2,
+  "title": "intersectingliminalityacquiringasmartphoneasablindorlowvisionolderadult"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 2,
+  "pdfua_rules": 2,
+  "text_reachable": 0.992,
+  "headings_in_source": 37,
+  "headings_found": 27,
+  "headings_found_anywhere_v1": 28,
+  "headings_found_by_kind": {
+   "class": "3/4",
+   "section": "7/8",
+   "subsection": "10/10",
+   "subsubsection": "7/7",
+   "paragraph": "0/8"
+  },
+  "heading_levels_right": "26/26",
+  "heading_tags_total": 29,
+  "wrong_headings": 0,
+  "wrong_heading_examples": [],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "CCSCONCEPTS"
+  ],
+  "figures_in_source": 1,
+  "images_in_source": 2,
+  "figure_tags": 2,
+  "figures_with_alt": 2,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 8,
+  "title": "Intersecting Liminality: Acquiring a Smartphone as a Blind or Low Vision Older Adult",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 4,
+   "Document": 1,
+   "Figure": 2,
+   "H1": 1,
+   "H2": 11,
+   "H3": 10,
+   "H4": 7,
+   "L": 18,
+   "LBody": 90,
+   "LI": 90,
+   "Lbl": 90,
+   "P": 182,
+   "TD": 138,
+   "TH": 8,
+   "TR": 27,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A three-part diagram illustrating the concept of Intersecting Liminality. Panel A shows an older adult positioned at the intersection of aging, technology, and blindness, with labels for younger, older, sighted, blind, smartphone user, and smartphone non-user. Panel B shows the individual being pushed into a liminal space, represented by a cloud, with blue striped arrows pointing away from the clo",
+   "A conceptual diagram of Intersecting Liminality showing a person at the center of a cloud, representing the intersection of multiple identities. Three main axes pass through the person: Aging, which transitions from Earlier Life Stage to Disabled; Technology, which transitions from Technology Non-User to Technology User; and Disability, which transitions from Non-Disabled to Later Life Stage. Arro"
+  ]
+ }
+}

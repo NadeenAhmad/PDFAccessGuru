@@ -1,0 +1,132 @@
+{
+ "truth": {
+  "headings": 39,
+  "figures": 7,
+  "tables": 1,
+  "images": 7,
+  "title": "vrbubbleenhancingperipheralawarenessofavatarsforpeoplewithvisualimpairmentsinsocialvirtualreality"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.989,
+  "headings_in_source": 39,
+  "headings_found": 32,
+  "headings_found_anywhere_v1": 33,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "5/6",
+   "subsection": "13/13",
+   "subsubsection": "9/15",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "31/31",
+  "heading_tags_total": 34,
+  "wrong_headings": 0,
+  "wrong_heading_examples": [],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1INTRODUCTION"
+  ],
+  "figures_in_source": 7,
+  "images_in_source": 7,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 1,
+  "table_tags": 1,
+  "th_cells": 3,
+  "title": "VRBubble: Enhancing Peripheral Awareness of Avatars for People with Visual Impairments in Social Virtual Reality",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 8,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 1,
+   "H2": 11,
+   "H3": 13,
+   "H4": 9,
+   "L": 6,
+   "LBody": 86,
+   "LI": 86,
+   "Lbl": 86,
+   "P": 185,
+   "TD": 13,
+   "TH": 3,
+   "TR": 13,
+   "Table": 1
+  },
+  "alt_examples": [
+   "A conceptual diagram of three concentric semi-circular bubbles centered on a User Position. The innermost Intimate Bubble is orange, the middle Conversational Bubble is blue, and the outermost Social Bubble is grey. A black icon representing Other Avatars is positioned within the Social Bubble.",
+   "A diagram illustrating three audio alternatives for different bubbles in a Virtual Reality (VR) environment. Panel (a) shows earcons, represented by speech bubbles containing musical notes with diagonal lines to distinguish between different types of sounds. Panel (b) shows verbal notifications, represented by speech bubbles containing text such as Alice, in the area and John, no longer nearby. Pa",
+   "Figure 3 shows two different tasks in the Virtual Reality (VR) environment. Panel (a) displays eight numbered navigation routes, shown as blue arrows on gray paths with green starting points. Panel (b) illustrates a conversation task, featuring a large central avatar in a blue suit, a speaker label, and smaller moving avatars in the background.",
+   "Bar chart showing average Likert scale ratings for three dimensions: Effectiveness, Distraction, and Immersion, comparing the Baseline and VRBubble for both Navigation (Nav) and Conversation (Conv) tasks. In Effectiveness, VRBubble(Nav) is highest at 3.92, followed by Baseline(Conv) at 3.25, VRBubble(Conv) at 3.17, and Baseline(Nav) at 2.67. In Distraction, VRBubble(Nav) is lowest at 1.75, while B",
+   "Bar chart showing the number of times different audio alternatives were selected for friends and strangers across three bubble types: Social, Conversational, and Intimate. In the Social bubble, Earcon was selected 6 times for friends and 4 for strangers; Verbal was selected 6 times for both; Real-World was selected 3 times for friends and 4 for strangers; and None was selected 2 times for stranger",
+   "A bar chart showing the distribution of audio alternatives selected for friends and strangers across three bubbles: Social, Conversational, and Intimate. In the Social bubble, Earcon was selected 6 times for friends and 5 times for strangers, Verbal 4 times for friends and 3 for strangers, Real-World 3 times for both, and None 1 time for friends and 2 for strangers. In the Conversational bubble, V",
+   "Chart showing participants' VRBubble customization preferences for navigation and conversation tasks. The chart displays icons for Earcons (waveform), Verbal (speech bubble), and Real-world (footsteps) across 12 participants (P1 to P12) for different social contexts: Social Friends, Social Strangers, Conversational Friends, Conversational Strangers, and Intimate. Yellow shading indicates where a p"
+  ]
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 577,
+  "pdfua_rules": 8,
+  "text_reachable": 0.985,
+  "headings_in_source": 39,
+  "headings_found": 24,
+  "headings_found_anywhere_v1": 24,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "6/6",
+   "subsection": "13/13",
+   "subsubsection": "0/15",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "23/23",
+  "heading_tags_total": 27,
+  "wrong_headings": 2,
+  "wrong_heading_examples": [
+   "ASSETS’22,October23–26,2022,Athens,Greece",
+   "ASSETS’22,October23–26,2022,Athens,Greece"
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 7,
+  "images_in_source": 7,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 1,
+  "table_tags": 2,
+  "th_cells": 4,
+  "title": "VRBubble: Enhancing Peripheral Awareness of Avatars for People with Visual Impairments in Social Virtual Reality",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 119,
+   "Caption": 6,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 1,
+   "H2": 13,
+   "H3": 13,
+   "L": 6,
+   "LBody": 6,
+   "LI": 6,
+   "P": 157,
+   "Sect": 17,
+   "TD": 39,
+   "TH": 3,
+   "TR": 21,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A conceptual diagram illustrating concentric zones of personal space around a user's position, represented by a black dot at the bottom center. The diagram consists of three semi-circular layers expanding outward from the user: the innermost layer is an orange \"Intimate Bubble,\" which is contained within a larger blue \"Conversational Bubble,\" which is in turn contained within the largest, light gr",
+   "An illustration of each audio design. The leftmost provides a visual for how the earcon design is setup, with a two note earcon for the social bubble and a 4 note earcon for the conversation bubble. The center provides a visual for the verbal notification design for \"Alice\" entering the social bubble and \"John\" leaving the conversation bubble. The last visual shows the crowd and cheering sound in ",
+   "Two-panel figure illustrating a spatial navigation and avatar tracking scenario.   Panel (a) shows a top-down 3D schematic of a gray floor plane containing eight distinct, L-shaped or rectangular black-bordered zones labeled 1 through 8. Within each zone, a blue arrow indicates a specific directional path, and a green marker indicates a starting or target position. The paths show various turns and",
+   "A bar chart comparing the average ratings of four experimental conditions—Baseline(Nav), VRBubble(Nav), Baseline(Conv), and VRBubble(Conv)—across three metrics: Effectiveness, Distraction, and Immersion. The y-axis represents the Average Rating on a scale from 0 to 5.  The chart is organized into three distinct groups of bars:  1. **Effectiveness**: VRBubble(Nav) has the highest rating (3.92), fol",
+   "Bar chart of number of times an audio alternative was selected. From left to right: For the social bubble; friend earcon (6), stranger earcon (5), friend verbal (4), stranger verbal (3), friend real-world (3), stranger real-world (3), friend none (1), stranger none (2). For the conversational bubble; friend earcon (3), stranger earcon (3), friend verbal (6), stranger verbal (5), friend real-world ",
+   "Bar chart of number of times an audio alternative was selected. From left to right: For the social bubble; friend earcon (6), stranger earcon (5), friend verbal (4), stranger verbal (3), friend real-world (3), stranger real-world (3), friend none (1), stranger none (2). For the conversational bubble; friend earcon (3), stranger earcon (3), friend verbal (6), stranger verbal (5), friend real-world ",
+   "Listing selected customization options in order of: Participant, Navigation Task, Friends at the social bubble, Strangers at the social bubble, Friends at the conversational bubble, Strangers at the conversational bubble, Intimate bubble. Then Conversation Task and the corresponding customizations if there was a change in customization between tasks. E will stand for \"earcon\", V will stand for \"ve"
+  ]
+ }
+}

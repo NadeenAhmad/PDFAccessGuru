@@ -1,0 +1,140 @@
+{
+ "truth": {
+  "headings": 26,
+  "figures": 4,
+  "tables": 4,
+  "images": 8,
+  "title": "adatasetofalttextsfromhcipublications"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.987,
+  "headings_in_source": 26,
+  "headings_found": 25,
+  "headings_found_anywhere_v1": 26,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "6/7",
+   "subsection": "11/11",
+   "subsubsection": "3/3",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "24/24",
+  "heading_tags_total": 28,
+  "wrong_headings": 1,
+  "wrong_heading_examples": [
+   "AllenInstituteforAISeattle,WA,USA"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1INTRODUCTION"
+  ],
+  "figures_in_source": 4,
+  "images_in_source": 8,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 4,
+  "table_tags": 3,
+  "th_cells": 10,
+  "title": "A Dataset of Alt Texts from HCI Publications",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 8,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 1,
+   "H2": 12,
+   "H3": 12,
+   "H4": 3,
+   "L": 10,
+   "LBody": 82,
+   "LI": 82,
+   "Lbl": 82,
+   "P": 96,
+   "TD": 38,
+   "TH": 5,
+   "TR": 21,
+   "Table": 3
+  },
+  "alt_examples": [
+   "Bar chart showing the percentage of participants who want to read certain materials in American Sign Language (ASL) text, categorized by Deaf/Hard-of-hearing (DHH) and Hearing populations. For the DHH population, the most desired material is Website content at approximately 70 percent, followed by Printed content at 60 percent, Email at 45 percent, Texts/SMS at 42 percent, Video captions at 41 per",
+   "A line chart showing the average time in seconds taken on all tasks across six sessions. The Finger Pointing mode generally takes the most time, followed by the Silent mode, while the Verbal mode takes the least time, despite a spike in the Verbal mode at session 4. The Braille mode is represented by a single dot at session 6 between the Verbal and Silent modes.",
+   "Line plot showing the mean proportion of image pixels differentiable against the percentage of the population for websites and infographics. Both start at 100 percent differentiable at 0 percent population and gradually fall to 80 percent at 75 percent population. At 88 percent population, websites are 60 percent differentiable and infographics are 50 percent differentiable. Both plots fall to 0 p",
+   "Line chart showing the proportion of analyzed PDFs with valid alt-text from 2010 to 2021. The proportion remains near zero from 2010 to 2012, rises to approximately 0.03 in 2014, stays between 0.02 and 0.05 until 2019, and then increases sharply to reach a peak of approximately 0.13 in 2021. A light blue shaded area represents the 95 percent confidence interval.",
+   "Two bar charts showing the distribution of alt-text content levels. The top chart, Distribution of alt-text max content level, shows the number of alt-texts by their maximum level: level 0 has approximately 5, level 1 has approximately 190, level 2 has approximately 180, level 3 has approximately 165, and level 4 has approximately 10.",
+   "Line chart showing the proportion of annotated alt-text containing four semantic levels (L1 to L4) from 2010 to 2021. L1 remains the most prevalent, mostly staying between 0.75 and 1.00. L2 fluctuates between approximately 0.35 and 0.75. L3 stays between 0.25 and 0.70. L4 is the least common, remaining near 0.00 throughout the period.",
+   "Box plot showing the relationship between the number of semantic levels and the length of alt-text in characters. The median length increases with the number of levels, rising from approximately 100 characters at 0 levels to about 400 characters at 3 levels, before slightly decreasing at 4 levels. The length of alt-text shows high variability, especially at 2 and 3 levels, where many outliers exis"
+  ]
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 402,
+  "pdfua_rules": 7,
+  "text_reachable": 0.974,
+  "headings_in_source": 26,
+  "headings_found": 23,
+  "headings_found_anywhere_v1": 23,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "7/7",
+   "subsection": "11/11",
+   "subsubsection": "0/3",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "22/22",
+  "heading_tags_total": 31,
+  "wrong_headings": 7,
+  "wrong_heading_examples": [
+   "AnalysesandUsesTowardsProducingMoreDescriptiveAltTextsofData",
+   "ASSETS’22,October23–26,2022,Athens,Greece",
+   "3http://diagramcenter.org/making-images-accessible.html",
+   "ASSETS’22,October23–26,2022,Athens,Greece",
+   "Figure&Source",
+   "ASSETS’22,October23–26,2022,Athens,Greece",
+   "ASSETS’22,October23–26,2022,Athens,Greece"
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 4,
+  "images_in_source": 8,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 4,
+  "table_tags": 3,
+  "th_cells": 10,
+  "title": "A Dataset of Alt Texts from HCI Publications",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 86,
+   "Caption": 7,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 2,
+   "H2": 17,
+   "H3": 12,
+   "L": 16,
+   "LBody": 38,
+   "LI": 38,
+   "Note": 1,
+   "P": 87,
+   "Sect": 11,
+   "TD": 54,
+   "TH": 10,
+   "TR": 27,
+   "Table": 3
+  },
+  "alt_examples": [
+   "A grouped bar chart showing the percentage of participants who desire specific types of material in ASL text, comparing two groups: Deaf/Hard-of-hearing (light blue) and Hearing (dark blue). The x-axis represents different categories of material, and the y-axis represents the percentage of participants.  The categories and their respective percentages are: - **Website content:** ~70% for Deaf/Hard",
+   "A line graph titled \"Average Time on All Tasks\" showing the average time in seconds taken to complete tasks across six sessions for four different modalities: Silent, Verbal, Finger Pointing, and Braille. The x-axis represents the Session number (1 to 6) and the y-axis represents Time in seconds (0 to 60).  The data shows an overall downward trend in time across most modalities as sessions progres",
+   "A line graph comparing the mean proportion of correctable pixels between two media types, Websites (blue line) and Infographics (red line), across the percentage of participants. The x-axis represents the Percentage of Participants from 0% to 100%, and the y-axis represents the Mean Proportion of Correctable Pixels from 0 to 1. Both media types start with a mean proportion near 1.0 for the first 2",
+   "This is a line chart entitled \"Proportion of analyzed PDFs with valid alt text\" that plots the proportion of PDFs with valid alt-text by year. The years are plotted on the horizontal x-axis from 2010 to 2021 with an increment of 1 year. The proportions of analyzed PDFs with valid alt-text are plotted on the vertical y-axis from 0.00 to 0.15 with an increment of 0.05. The year 2011 has the lowest p",
+   "These are two vertical bar charts entitled \"Distribution of alt-text max content level\" and \"Distribution of number of alt-text content levels.\" The \"distribution of alt-text max content level\" bar chart plots the max level by the number of alt-text with that max level. Max level is plotted on the horizontal x-axis from 0 to 5, with 0 representing no levels of content. Number of alt-text is plotte",
+   "This is a multi-line chart entitled \"Semantic levels present in annotated alt-text\" that plots the proportion of alt-text that contains each level by year. The years are plotted on the horizontal x-axis from 2010 to 2021 with an increment of 1 year. The proportion of alt-text containing text of each semantic level is plotted on the vertical y-axis from 0.0 to 1.00 with increments of 0.25. Level 1 ",
+   "This is five side-by-side vertical box plots entitled \"Number of content levels vs. length of alt-text\" that plots the number of semantic levels of information by the length of alt text, represented by character count. The levels are plotted on the horizontal x-axis from 0 to 4, with 0 representing no levels of content and 4 representing 4 levels of content, and one box plot for each number of lev"
+  ]
+ }
+}

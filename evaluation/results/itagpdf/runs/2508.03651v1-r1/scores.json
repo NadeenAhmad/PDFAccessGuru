@@ -1,0 +1,141 @@
+{
+ "truth": {
+  "headings": 33,
+  "figures": 2,
+  "tables": 2,
+  "images": 11,
+  "title": "probingthegapsinchatgptlivevideochatforrealworldassistanceforpeoplewhoareblindorvisuallyimpaired"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 2,
+  "pdfua_rules": 2,
+  "text_reachable": 0.995,
+  "headings_in_source": 33,
+  "headings_found": 29,
+  "headings_found_anywhere_v1": 30,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "5/6",
+   "subsection": "14/14",
+   "subsubsection": "5/8",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "28/28",
+  "heading_tags_total": 32,
+  "wrong_headings": 1,
+  "wrong_heading_examples": [
+   "1)PersonalizationandAdaptabilityinAIAssistiveSys-"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1Introduction"
+  ],
+  "figures_in_source": 2,
+  "images_in_source": 11,
+  "figure_tags": 12,
+  "figures_with_alt": 12,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 10,
+  "title": "Probing the Gaps in ChatGPT Live Video Chat for Real-World Assistance for People who are Blind or Visually Impaired",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 4,
+   "Document": 1,
+   "Figure": 12,
+   "H1": 1,
+   "H2": 11,
+   "H3": 14,
+   "H4": 6,
+   "L": 13,
+   "LBody": 90,
+   "LI": 90,
+   "Lbl": 88,
+   "P": 143,
+   "TD": 76,
+   "TH": 10,
+   "TR": 19,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A sequence of two screenshots from a smartphone showing a user, P5, interacting with ChatGPT's live video AI. In the first interaction, P5 asks to read a label, and ChatGPT suggests angling the object to reduce glare. After a few seconds, the second screenshot shows P5 asking if the angle is better, to which ChatGPT responds that it is much better and proceeds to read the label.",
+   "Creative Commons Attribution 4.0 International license icon, consisting of the CC symbol and a person icon above the text BY.",
+   "A two-dimensional plot mapping different assistive technologies across two axes: AI versus Human and Image versus Video. The AI-Image quadrant contains Be My AI (Xie et al. CHI'25 [91]), ImageExplorer (Xu et al. W4A'24 [92]), and Gonzalez & Collins et al. [32]. The AI-Video quadrant contains the current work, ChatGPT's live video AI. The Human-Image quadrant contains VizWiz (Brady et al. CHI'13 [2",
+   "A white mug decorated with various blue and orange illustrations related to Toronto, including the word TORONTO in large blue letters, a clock tower, a streetcar, ice skates, a baseball bat and ball, and a sun.",
+   "Two glass spice jars from Trader Joe's sit side by side. The jar on the left contains Chile Lime Seasoning Blend with a red label and red lid. The jar on the right contains Organic Oregano with a green label and green lid.",
+   "Four spray bottles of hand sanitizer are lined up. From left to right, there are two dark bottles from the brand Everyone, one with a pink label for ruby grapefruit and one with a green label for ruby grapefruit. Next are two white bottles from the brand 365 Whole Foods Market, one labeled Cucumber Aloe and one labeled Lavender.",
+   "A collection of food and drink products used in a study scenario. The top row shows three cartons of Whole Foods 365 brand beverages: Organic Apple juice (255 ml), Organic Lemonade (255 ml), and another Organic Apple juice (255 ml) with 35 calories. The bottom row shows three Chocolové brand chocolate bars: Almonds and Sea Salt in Dark Chocolate (55 percent cocoa), Rich Dark Chocolate (65 percent ",
+   "A photograph of a meeting room setup used for the study, featuring a light wood conference table with four blue mesh office chairs. On the table are various electronic devices, including a smartphone and a tablet. A large television screen is mounted on the wall in the background, and a black and white checkered acoustic panel is visible on the left wall.",
+   "A photograph of an indoor building hallway featuring a curved staircase with glass railings on the left, a small high-top table in the center, and an elevator on the right.",
+   "A wide shot of a multi-story indoor atrium featuring a large blue banner that reads Welcome to CSE. A spiral staircase is visible on the right, and several levels of balconies overlook a central floor with tables and chairs.",
+   "An outdoor courtyard area featuring a paved ground with several trees providing shade. In the background, there are modern multi-story buildings with large glass windows. The scene includes outdoor seating areas with tables and chairs, and a sheltered bench structure is visible on the left.",
+   "An outdoor view of a building and a parking lot under a clear blue sky. A white catering truck is parked on the left, and several cars, including white SUVs and sedans, are parked in a lot in front of a large, modern dark-colored building. To the right, a paved walkway leads toward a lush green wooded area."
+  ]
+ },
+ "itag": {
+  "pdfua_passes": false,
+  "pdfua_problems": 669,
+  "pdfua_rules": 12,
+  "text_reachable": 0.986,
+  "headings_in_source": 33,
+  "headings_found": 24,
+  "headings_found_anywhere_v1": 24,
+  "headings_found_by_kind": {
+   "class": "4/5",
+   "section": "6/6",
+   "subsection": "14/14",
+   "subsubsection": "0/8",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "23/23",
+  "heading_tags_total": 33,
+  "wrong_headings": 8,
+  "wrong_heading_examples": [
+   "s",
+   "ASSETS’25,October26–29,2025,Denver,CO,USA",
+   "Table1:ParticipantsinouruserstudyweremarkedasP1-P8.",
+   "?",
+   "Table2:Setupandinstructionsforeachscenario.Thesescenariosdif",
+   "5 Canyoureadthelabelforme?",
+   "ASSETS’25,October26–29,2025,Denver,CO,USA",
+   "uei-CheChang,RosianaNatalie,WenqianXu,JovanZhengFengYap,andA"
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 2,
+  "images_in_source": 11,
+  "figure_tags": 2,
+  "figures_with_alt": 2,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 8,
+  "title": "Probing the Gaps in ChatGPT Live Video Chat for Real-World Assistance for People who are Blind or Visually Impaired",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "BibEntry": 161,
+   "Caption": 2,
+   "Document": 1,
+   "Figure": 2,
+   "H1": 1,
+   "H2": 17,
+   "H3": 15,
+   "L": 7,
+   "LBody": 9,
+   "LI": 9,
+   "Note": 1,
+   "P": 99,
+   "Sect": 14,
+   "TD": 26,
+   "TH": 7,
+   "TR": 22,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A Creative Commons license icon. The image features the \"CC\" logo inside a circle on the left and the \"BY\" attribution symbol (a stylized human figure inside a circle) on the right. The entire graphic is set against a gray and black background, indicating a Creative Commons Attribution (CC BY) license.",
+   "Figure 2 The image presents a two-dimensional chart (a cross-shaped diagram) showing a comparison of different assistive technologies or services along two axes. Horizontal Axis: Represents the type of content being analyzed or described, ranging from \"Image\" on the far left to \"Video\" on the far right. Vertical Axis: Represents who performs the analysis or description, ranging from fully \"AI\" (ar"
+  ]
+ }
+}

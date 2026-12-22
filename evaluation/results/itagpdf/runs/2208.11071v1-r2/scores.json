@@ -1,0 +1,70 @@
+{
+ "truth": {
+  "headings": 39,
+  "figures": 7,
+  "tables": 1,
+  "images": 7,
+  "title": "vrbubbleenhancingperipheralawarenessofavatarsforpeoplewithvisualimpairmentsinsocialvirtualreality"
+ },
+ "ours": {
+  "pdfua_passes": true,
+  "pdfua_problems": 0,
+  "pdfua_rules": 0,
+  "text_reachable": 0.989,
+  "headings_in_source": 39,
+  "headings_found": 32,
+  "headings_found_anywhere_v1": 33,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "5/6",
+   "subsection": "13/13",
+   "subsubsection": "9/15",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "31/31",
+  "heading_tags_total": 34,
+  "wrong_headings": 0,
+  "wrong_heading_examples": [],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1INTRODUCTION"
+  ],
+  "figures_in_source": 7,
+  "images_in_source": 7,
+  "figure_tags": 7,
+  "figures_with_alt": 7,
+  "tables_in_source": 1,
+  "table_tags": 1,
+  "th_cells": 3,
+  "title": "VRBubble: Enhancing Peripheral Awareness of Avatars for People with Visual Impairments in Social Virtual Reality",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 8,
+   "Document": 1,
+   "Figure": 7,
+   "H1": 1,
+   "H2": 11,
+   "H3": 13,
+   "H4": 9,
+   "L": 6,
+   "LBody": 86,
+   "LI": 86,
+   "Lbl": 86,
+   "P": 185,
+   "TD": 13,
+   "TH": 3,
+   "TR": 13,
+   "Table": 1
+  },
+  "alt_examples": [
+   "A conceptual diagram showing three concentric semi-circular bubbles centered on a User Position. The innermost Intimate Bubble is orange, the middle Conversational Bubble is blue, and the outermost Social Bubble is grey. An icon representing Other Avatars is positioned outside the bubbles in the grey area.",
+   "A figure showing three audio alternatives for different bubbles. Panel (a) Earcons shows speech bubbles containing musical notes, with one bubble showing a single note and another showing multiple notes, both crossed out. Panel (b) Verbal notifications shows speech bubbles with text: Alice, in the area and John, no longer nearby. Panel (c) Real-world sound effects shows a speech bubble with icons ",
+   "Figure 3 shows two different tasks used in the study. Panel (a) illustrates eight different navigation routes, numbered 1 through 8, shown as blue paths within gray L-shaped or rectangular corridors. Panel (b) depicts a conversation context featuring a large central avatar labeled Speaker, with smaller moving avatars in the background and foreground.",
+   "Bar chart showing Likert scale score averages for three dimensions: Effectiveness, Distraction, and Immersion, comparing Baseline and VRBubble for navigation (Nav) and conversation (Conv) tasks. VRBubble(Nav) scored highest in Effectiveness (3.92) and Immersion (4.33), and lowest in Distraction (1.75). Baseline(Nav) scored 2.67 in Effectiveness and Immersion, and 2.58 in Distraction. For conversat",
+   "Bar chart showing the distribution of audio alternatives selected for friends and strangers across three types of VR bubbles: Social, Conversational, and Intimate. The y-axis represents the number of times selected, ranging from 0 to 8. In the Social bubble, Earcon is selected 6 times, Verbal is 6, Real-World is 3, and None is 2. For Strangers in the Social bubble, Verbal is 6 and Real-World is 4.",
+   "Bar chart showing the number of times each audio alternative was selected for friends and strangers across three bubble types: Social, Conversational, and Intimate. In the Social bubble, Earcon was selected 6 times for friends and 5 for strangers, Verbal 4 times for friends and 3 for strangers, Real-World 3 times for friends and 3 for strangers, and None 1 time for friends and 2 for strangers. In ",
+   "A chart showing the audio customization preferences of 12 participants (ID 1 to 12) across two tasks: Navigation and Conversation. Each task includes five social contexts: Social Friends, Social Strangers, Conversational Friends, Conversational Strangers, and Intimate. Preferences are indicated by icons for Earcons (waveform), Verbal (speech bubble), and Real-world (footprints). Yellow shading ind"
+  ]
+ }
+}

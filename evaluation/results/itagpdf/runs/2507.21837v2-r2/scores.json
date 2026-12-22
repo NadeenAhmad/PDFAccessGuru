@@ -1,0 +1,74 @@
+{
+ "truth": {
+  "headings": 63,
+  "figures": 15,
+  "tables": 7,
+  "images": 20,
+  "title": "veasyguidepersonalizedvisualguidanceforlowvisionlearnersoninstructoractionsinpresentationvideos"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 7,
+  "pdfua_rules": 1,
+  "text_reachable": 0.832,
+  "headings_in_source": 63,
+  "headings_found": 51,
+  "headings_found_anywhere_v1": 53,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "14/14",
+   "subsection": "16/16",
+   "subsubsection": "16/19",
+   "paragraph": "0/9"
+  },
+  "heading_levels_right": "50/50",
+  "heading_tags_total": 53,
+  "wrong_headings": 1,
+  "wrong_heading_examples": [
+   "baselineVeasyGuide"
+  ],
+  "misplaced_headings": 0,
+  "misplaced_examples": [],
+  "figures_in_source": 15,
+  "images_in_source": 20,
+  "figure_tags": 11,
+  "figures_with_alt": 11,
+  "tables_in_source": 7,
+  "table_tags": 8,
+  "th_cells": 65,
+  "title": "VeasyGuide: Personalized Visual Guidance for Low-vision Learners on Instructor Actions in Presentation Videos",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 23,
+   "Document": 1,
+   "Figure": 11,
+   "H1": 1,
+   "H2": 19,
+   "H3": 17,
+   "H4": 16,
+   "L": 8,
+   "LBody": 90,
+   "LI": 90,
+   "Lbl": 90,
+   "P": 172,
+   "TD": 82,
+   "TH": 11,
+   "TR": 58,
+   "Table": 8
+  },
+  "alt_examples": [
+   "The VeasyGuide interface is shown through three panels. Panel (a) displays the video player with a red rectangle highlighting text and a hand pointer icon over the video. Panel (b) shows a zoomed-in view of the highlighted text, triggered by the Z key. Panel (c) shows the personalization settings panels, including a Fill panel for color and opacity, a Border panel for color and width, a Pointer pa",
+   "Creative Commons Attribution 4.0 International license icon.",
+   "The VeasyGuide recognition pipeline consists of three stages. (a) Input shot segments showing a sequence of video frames. (b) Change detection where the absdiff() function is applied to frames to identify differences, resulting in a black frame with highlighted yellow pixel changes. (c) Graph representation where detected changes are converted into a graph of nodes and edges, with nodes containing",
+   "Figure 3 shows four sample frames from the study videos, illustrating visual diversity. V2 shows a periodic table of elements with a small diagram of an atom. V3, titled Links and Joints, shows a technical drawing of a robotic arm and four types of joints: Screw, Spherical, Revolute, and Prismatic. V5 shows a DNA microarray clustering-style heatmap with labels for genes and individuals. V6 shows a",
+   "Bar chart showing visual search success rates for low-vision (LV) participants across eight levels (L1 to L8) comparing baseline and VeasyGuide conditions. VeasyGuide shows higher success rates in most categories, including L1 (100% vs 55%), L2 (100% vs 62%), L4 (88% vs 46%), L5 (61% vs 36%), and L6 (100% vs 25%). The baseline success rates are highest at L7 (100%) and L8 (92%), while VeasyGuide i",
+   "Figure 5 shows visual search times for eight low-vision (LV) participants (L1 to L8) in seconds under baseline and VeasyGuide conditions. VeasyGuide generally results in shorter durations compared to the baseline. For example, L6 shows the largest difference, with a baseline duration near 5.0 seconds and a VeasyGuide duration near 2.0 seconds. L3 also shows a notable decrease from a baseline near ",
+   "Figure 11 shows the aggregate usage of eight personalization settings for eight low-vision (LV) participants, labeled L1 through L8. The legend indicates whether a setting was kept as Default (on), Changed (on), Default (off), or Changed (off). For Fill Style, L1 and L5 used Changed (off). For Border Style, L2 and L5 used Changed (on). For Filters, L1, L2, L4, and L7 used Default (off). For Pointe",
+   "Figure 12 shows the normality of the success rate distribution for low-vision (LV) participants in the localization task. A histogram displays the density of success rate values, and a corresponding Q-Q plot shows sample quantiles against theoretical quantiles, where the data points follow the red diagonal line, indicating a normal distribution.",
+   "Figure 12 shows the normality of success rate distribution for low-vision (LV) participants in the localization task. A histogram of density values shows peaks near -1 and 0, while the corresponding Q-Q plot shows sample quantiles following the theoretical quantiles line, indicating the distribution is normally distributed.",
+   "Figure 15 shows the success rates of low-vision (LV) participants in the localization task per video for both baseline and VeasyGuide conditions. For all videos (V1 to V4), the VeasyGuide condition shows higher success rates than the baseline condition. In V4, the baseline success rate is the lowest, at approximately 15 percent, while VeasyGuide remains much higher at approximately 80 percent. In ",
+   "Violin plots showing detection speeds for low-vision (LV) participants in the localization task across four videos (V1 to V4) for both baseline and VeasyGuide conditions. For all videos, the VeasyGuide condition (red) shows faster detection speeds than the baseline condition (blue). In V3, the baseline condition has the widest range of durations, extending up to 30.0 seconds, while VeasyGuide rema"
+  ]
+ }
+}

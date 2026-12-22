@@ -1,0 +1,77 @@
+{
+ "truth": {
+  "headings": 33,
+  "figures": 2,
+  "tables": 2,
+  "images": 11,
+  "title": "probingthegapsinchatgptlivevideochatforrealworldassistanceforpeoplewhoareblindorvisuallyimpaired"
+ },
+ "ours": {
+  "pdfua_passes": false,
+  "pdfua_problems": 2,
+  "pdfua_rules": 2,
+  "text_reachable": 0.995,
+  "headings_in_source": 33,
+  "headings_found": 29,
+  "headings_found_anywhere_v1": 30,
+  "headings_found_by_kind": {
+   "class": "5/5",
+   "section": "5/6",
+   "subsection": "14/14",
+   "subsubsection": "5/8",
+   "paragraph": "0/0"
+  },
+  "heading_levels_right": "28/28",
+  "heading_tags_total": 32,
+  "wrong_headings": 1,
+  "wrong_heading_examples": [
+   "1)PersonalizationandAdaptabilityinAIAssistiveSys-"
+  ],
+  "misplaced_headings": 1,
+  "misplaced_examples": [
+   "1Introduction"
+  ],
+  "figures_in_source": 2,
+  "images_in_source": 11,
+  "figure_tags": 12,
+  "figures_with_alt": 12,
+  "tables_in_source": 2,
+  "table_tags": 2,
+  "th_cells": 10,
+  "title": "Probing the Gaps in ChatGPT Live Video Chat for Real-World Assistance for People who are Blind or Visually Impaired",
+  "title_matches_source": true,
+  "lang": "en",
+  "tag_types": {
+   "Caption": 4,
+   "Document": 1,
+   "Figure": 12,
+   "H1": 1,
+   "H2": 11,
+   "H3": 14,
+   "H4": 6,
+   "L": 13,
+   "LBody": 90,
+   "LI": 90,
+   "Lbl": 88,
+   "P": 143,
+   "TD": 76,
+   "TH": 10,
+   "TR": 19,
+   "Table": 2
+  },
+  "alt_examples": [
+   "A sequence of two screenshots from a video recording showing a user, P5, interacting with ChatGPT's live video AI. In the first screenshot, P5 asks to read a label, but ChatGPT requests a slight angle change to reduce glare. In the second screenshot, after a few seconds, P5 asks if the new angle is better, and ChatGPT confirms it can now read the label.",
+   "Creative Commons Attribution 4.0 International license logo, consisting of the CC symbol and a person icon above the text BY.",
+   "A two-dimensional coordinate system mapping the scope of work across two axes: AI versus Human and Image versus Video. The current study, ChatGPT's live video AI, is positioned in the top-right quadrant, representing AI-powered video assistance. Other works are distributed across the quadrants: Be My AI, ImageExplorer, and Gonzalez and Collins et al. are in the top-left (AI and Image) quadrant; Vi",
+   "A white souvenir mug featuring various blue and orange illustrations related to Toronto, including the word TORONTO in large blue letters, a clock tower, a streetcar, ice skates, a baseball bat and ball, and autumn leaves.",
+   "Two spice bottles from Trader Joe's are placed side by side. The bottle on the left has a red label that reads 'CHILE LIME SEASONING BLEND' and a red lid. The bottle on the right has a green label that reads 'Organic Oregano' and a green lid.",
+   "Four spray bottles of hand sanitizer are lined up. On the left are two dark brown bottles from the brand Everyone, with one labeled ruby grapefruit and the other with a pink label. On the right are two white bottles from the brand 365, one labeled Cucumber Aloe and the other labeled Lavender.",
+   "A collection of product packaging used in a study scenario. The top row shows three cartons of Whole Foods 365 brand juice: one Organic Apple juice (23.6 fl oz), one Organic Lemonade (8 fl oz), and one Organic Apple juice (8 fl oz). The bottom row shows three Chocolové brand chocolate bars: one Almonds and Sea Salt in Dark Chocolate (55 percent cocoa), one Rich Dark Chocolate (65 percent cocoa), a",
+   "A meeting room containing a light wood rectangular table with four blue mesh office chairs. On the table are several electronic devices and cables. A large flat-screen monitor is mounted on the wall, which reflects a black and white checkerboard pattern from a wall decoration behind the camera.",
+   "A photograph of an indoor building lobby or hallway. On the left, a curved staircase with glass railings leads upwards. In the center, a small high-top table stands in a wide, carpeted corridor. To the right, an elevator is visible next to a wall with a fire extinguisher.",
+   "A wide shot of a modern, multi-level indoor atrium with a large spiral staircase on the right. A blue banner reading WELCOME TO CSE hangs from a balcony. The space features white columns, grey stone-textured walls, and several levels of walkways overlooking the ground floor area.",
+   "An outdoor seating area featuring several tables and chairs under trees and umbrellas. A large brick building with many windows is in the background, and a large green tree dominates the center of the frame.",
+   "A view of a large building with a parking lot in the foreground under a clear blue sky. Several cars are parked in the lot, and a white catering van is visible on the left. A paved walkway leads from the foreground toward a wooded area in the background."
+  ]
+ }
+}
